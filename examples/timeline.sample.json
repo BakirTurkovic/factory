@@ -1,0 +1,59 @@
+{
+  "meta": {
+    "title": "Why UPS trucks avoid left turns",
+    "language": "en",
+    "fps": 30,
+    "width": 1080,
+    "height": 1920,
+    "durationFrames": 1500,
+    "accentColor": "#FF6B00",
+    "bpm": 120
+  },
+  "audio": {
+    "voiceover": "temp/voice.mp3",
+    "bgm": "assets/bgm/dark_pulse_120.mp3",
+    "bgmVolumeDb": -22
+  },
+  "facts": [
+    {
+      "claim": "EXAMPLE: replace with a real claim from the video",
+      "sourceUrl": "https://example.com/source",
+      "verified": true
+    }
+  ],
+  "scenes": [
+    {
+      "id": 1,
+      "startFrame": 0,
+      "durationFrames": 300,
+      "layout": "three_hero",
+      "visual": { "type": "color", "ref": "#0B0B0F" },
+      "camera": { "move": "push_in", "zoomFrom": 1.0, "zoomTo": 1.15, "shake": 0.1 },
+      "overlay": "fuel_gauge",
+      "sfx": [{ "file": "assets/sfx/whoosh.wav", "frame": 0, "volumeDb": -12 }]
+    },
+    {
+      "id": 2,
+      "startFrame": 300,
+      "durationFrames": 600,
+      "layout": "split_info",
+      "visual": { "type": "color", "ref": "#14141C" },
+      "camera": { "move": "pan", "zoomFrom": 1.1, "zoomTo": 1.1, "shake": 0 }
+    },
+    {
+      "id": 3,
+      "startFrame": 900,
+      "durationFrames": 600,
+      "layout": "big_number",
+      "visual": { "type": "color", "ref": "#0B0B0F" },
+      "camera": { "move": "pull_out", "zoomFrom": 1.2, "zoomTo": 1.0, "shake": 0 }
+    }
+  ],
+  "captions": [
+    { "word": "Trucks", "startFrame": 6, "endFrame": 24, "highlight": false },
+    { "word": "avoid", "startFrame": 24, "endFrame": 40, "highlight": false },
+    { "word": "left", "startFrame": 40, "endFrame": 56, "highlight": true },
+    { "word": "turns.", "startFrame": 56, "endFrame": 80, "highlight": false }
+  ],
+  "disclosure": { "syntheticMedia": true }
+}

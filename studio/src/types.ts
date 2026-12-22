@@ -1,0 +1,44 @@
+// Must match schemas/timeline.schema.json. Do not change without the Lead agent.
+
+export type Layout = "three_hero" | "split_info" | "big_number";
+
+export interface Caption {
+  word: string;
+  startFrame: number;
+  endFrame: number;
+  highlight: boolean;
+}
+
+export interface Scene {
+  id: number;
+  startFrame: number;
+  durationFrames: number;
+  layout: Layout;
+  visual: { type: "three" | "image" | "video" | "color"; ref: string };
+  camera?: {
+    move?: "static" | "push_in" | "pull_out" | "orbit" | "pan";
+    zoomFrom?: number;
+    zoomTo?: number;
+    shake?: number;
+  };
+  overlay?: string;
+  sfx?: { file: string; frame: number; volumeDb?: number }[];
+}
+
+export interface Timeline {
+  meta: {
+    title: string;
+    language: string;
+    fps: 30;
+    width: 1080;
+    height: 1920;
+    durationFrames: number;
+    accentColor: string;
+    bpm?: number;
+  };
+  audio: { voiceover: string; bgm?: string; bgmVolumeDb?: number };
+  facts: { claim: string; sourceUrl: string; verified: boolean }[];
+  scenes: Scene[];
+  captions: Caption[];
+  disclosure: { syntheticMedia: boolean };
+}

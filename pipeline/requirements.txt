@@ -1,0 +1,10 @@
+jsonschema>=4.21
+python-dotenv>=1.0
+google-genai
+google-api-python-client
+google-auth-oauthlib
+edge-tts>=7.0.0
+faster-whisper>=1.0.0
+mutagen>=1.47.0
+numpy>=1.26
+pytest

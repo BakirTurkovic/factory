@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://reels-factory.local/timeline.schema.json",
+  "title": "Reels Factory timeline",
+  "description": "Ugovor izmedju pipeline-a (Python) i studija (Remotion). Mijenja ga samo Lead agent uz odobrenje vlasnika.",
+  "type": "object",
+  "required": ["meta", "audio", "facts", "scenes", "captions", "disclosure"],
+  "additionalProperties": false,
+  "properties": {
+    "meta": {
+      "type": "object",
+      "required": ["title", "fps", "width", "height", "durationFrames", "accentColor", "language"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 3 },
+        "language": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+        "fps": { "const": 30 },
+        "width": { "const": 1080 },
+        "height": { "const": 1920 },
+        "durationFrames": { "type": "integer", "minimum": 1350, "maximum": 1950 },
+        "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "bpm": { "type": "integer", "minimum": 60, "maximum": 200 }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "required": ["voiceover"],
+      "additionalProperties": false,
+      "properties": {
+        "voiceover": { "type": "string" },
+        "bgm": { "type": "string" },
+        "bgmVolumeDb": { "type": "number", "minimum": -40, "maximum": -10 }
+      }
+    },
+    "facts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["claim", "sourceUrl", "verified"],
+        "additionalProperties": false,
+        "properties": {
+          "claim": { "type": "string", "minLength": 5 },
+          "sourceUrl": { "type": "string", "pattern": "^https?://" },
+          "verified": { "type": "boolean" }
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "startFrame", "durationFrames", "layout", "visual"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "integer", "minimum": 1 },
+          "startFrame": { "type": "integer", "minimum": 0 },
+          "durationFrames": { "type": "integer", "minimum": 30 },
+          "layout": { "enum": ["three_hero", "split_info", "big_number"] },
+          "visual": {
+            "type": "object",
+            "required": ["type", "ref"],
+            "additionalProperties": false,
+            "properties": {
+              "type": { "enum": ["three", "image", "video", "color"] },
+              "ref": { "type": "string" }
+            }
+          },
+          "camera": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "move": { "enum": ["static", "push_in", "pull_out", "orbit", "pan"] },
+              "zoomFrom": { "type": "number" },
+              "zoomTo": { "type": "number" },
+              "shake": { "type": "number", "minimum": 0, "maximum": 1 }
+            }
+          },
+          "overlay": { "type": "string" },
+          "sfx": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["file", "frame"],
+              "additionalProperties": false,
+              "properties": {
+                "file": { "type": "string" },
+                "frame": { "type": "integer", "minimum": 0 },
+                "volumeDb": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "captions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["word", "startFrame", "endFrame", "highlight"],
+        "additionalProperties": false,
+        "properties": {
+          "word": { "type": "string" },
+          "startFrame": { "type": "integer", "minimum": 0 },
+          "endFrame": { "type": "integer", "minimum": 1 },
+          "highlight": { "type": "boolean" }
+        }
+      }
+    },
+    "disclosure": {
+      "type": "object",
+      "required": ["syntheticMedia"],
+      "additionalProperties": false,
+      "properties": {
+        "syntheticMedia": { "type": "boolean" }
+      }
+    }
+  }
+}

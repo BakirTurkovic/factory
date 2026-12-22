@@ -1,0 +1,12 @@
+.env
+token.json
+client_secret*.json
+node_modules/
+__pycache__/
+.venv/
+output/*
+temp/*
+!output/.gitkeep
+!temp/.gitkeep
+studio/out/
+.DS_Store
