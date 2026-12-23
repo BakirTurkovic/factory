@@ -4,7 +4,7 @@
   "title": "Reels Factory timeline",
   "description": "Ugovor izmedju pipeline-a (Python) i studija (Remotion). Mijenja ga samo Lead agent uz odobrenje vlasnika.",
   "type": "object",
-  "required": ["meta", "audio", "facts", "scenes", "captions", "disclosure"],
+  "required": ["meta", "audio", "facts", "character", "scenes", "captions", "disclosure"],
   "additionalProperties": false,
   "properties": {
     "meta": {
@@ -43,6 +43,20 @@
           "claim": { "type": "string", "minLength": 5 },
           "sourceUrl": { "type": "string", "pattern": "^https?://" },
           "verified": { "type": "boolean" }
+        }
+      }
+    },
+    "character": {
+      "type": "object",
+      "description": "Video-level narrator appearance, separate from a 3D stage character.",
+      "required": ["outfit", "pose"],
+      "additionalProperties": false,
+      "properties": {
+        "outfit": {
+          "enum": ["finance_suit", "tech_turtleneck", "history_coat", "editorial_casual"]
+        },
+        "pose": {
+          "enum": ["explaining", "serious", "analytical"]
         }
       }
     },

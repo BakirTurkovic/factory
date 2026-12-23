@@ -3,16 +3,37 @@ import { Composition } from "remotion";
 import { z } from "zod";
 import { Reel, type ReelProps } from "./Reel";
 import { FPS, HEIGHT, WIDTH } from "./constants";
-import type { DocumentarySceneMetadata, Timeline } from "./types";
+import type { DocumentarySceneMetadata, NarratorCharacter, Timeline } from "./types";
 import sample from "../../examples/timeline.sample.json";
+
+const isNarratorCharacter = (value: unknown): value is NarratorCharacter => {
+  if (typeof value !== "object" || value === null) return false;
+  if (!("outfit" in value) || !("pose" in value)) return false;
+  return (
+    (value.outfit === "finance_suit" ||
+      value.outfit === "tech_turtleneck" ||
+      value.outfit === "history_coat" ||
+      value.outfit === "editorial_casual") &&
+    (value.pose === "explaining" ||
+      value.pose === "serious" ||
+      value.pose === "analytical")
+  );
+};
 
 const isTimeline = (value: unknown): value is Timeline => {
   if (typeof value !== "object" || value === null) return false;
-  if (!("meta" in value) || !("scenes" in value) || !("facts" in value) || !("captions" in value)) {
+  if (
+    !("meta" in value) ||
+    !("character" in value) ||
+    !("scenes" in value) ||
+    !("facts" in value) ||
+    !("captions" in value)
+  ) {
     return false;
   }
   const meta = value.meta;
   return (
+    isNarratorCharacter(value.character) &&
     typeof meta === "object" &&
     meta !== null &&
     "durationFrames" in meta &&
@@ -37,6 +58,9 @@ const propsSchema = z.object({
       date: z.string().min(1).optional(),
     }).strict(),
   ).optional(),
+  characterAsset: z.string()
+    .regex(/^character\/(finance_suit|tech_turtleneck|history_coat|editorial_casual)(_(explaining|serious|analytical))?\.png$/)
+    .optional(),
 });
 
 export const Root: React.FC = () => {

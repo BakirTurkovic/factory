@@ -11,37 +11,26 @@ export const RouteDiagramScene: React.FC<SceneGraphicProps> = ({
   fps,
 }) => {
   const motion = sceneMotion(frame, durationFrames, fps);
-  const progress = interpolate(frame, [0, durationFrames * 0.82], [0, 1], {
+  const progress = interpolate(frame, [0, Math.min(36, durationFrames * 0.82)], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const x = interpolate(progress, [0, 0.25, 0.5, 0.75, 1], [92, 250, 410, 570, 728]);
-  const y = interpolate(progress, [0, 0.25, 0.5, 0.75, 1], [302, 280, 164, 196, 252]);
+  const x = interpolate(progress, [0, 0.5, 1], [120, 370, 620]);
+  const y = interpolate(progress, [0, 0.5, 1], [520, 208, 452]);
   const nodes = [
-    { x: 92, y: 302, label: "ORIGIN" },
-    { x: 410, y: 164, label: "DECISION" },
-    { x: 728, y: 252, label: "OUTCOME" },
+    { x: 120, y: 520, label: "ORIGIN" },
+    { x: 370, y: 208, label: "DECISION" },
+    { x: 620, y: 452, label: "OUTCOME" },
   ];
 
   return (
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        pointerEvents: "none",
-      }}
-    >
+    <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
       <div
         style={{
-          boxSizing: "border-box",
-          width: 860,
-          minHeight: 460,
-          padding: "40px 42px",
-          border: "1px solid rgba(232,228,220,0.14)",
-          background: "linear-gradient(145deg, rgba(24,26,28,0.88), rgba(12,14,16,0.76))",
+          position: "absolute",
+          top: 545,
+          left: 92,
+          right: 92,
           opacity: motion.opacity,
           transform: `translateY(${(1 - motion.entrance) * 18}px)`,
         }}
@@ -50,53 +39,73 @@ export const RouteDiagramScene: React.FC<SceneGraphicProps> = ({
           style={{
             color: accentColor,
             fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 16,
+            fontSize: 17,
             fontWeight: 800,
             letterSpacing: 4,
             textTransform: "uppercase",
+            textShadow: "0 2px 18px rgba(0,0,0,0.8)",
           }}
         >
           {metadata.label}
         </div>
         <div
           style={{
-            marginTop: 10,
-            color: "#e8e4dc",
-            fontFamily: "Georgia, 'Times New Roman', serif",
-            fontSize: 40,
-            lineHeight: 1.1,
+            marginTop: 22,
+            maxWidth: 680,
+            color: "#f3f8ff",
+            fontFamily: "Inter, Helvetica, Arial, sans-serif",
+            fontSize: 78,
+            fontWeight: 800,
+            lineHeight: 1,
+            textShadow: "0 5px 30px rgba(0,0,0,0.78)",
           }}
         >
           {metadata.headline}
         </div>
-        <svg width="100%" height="330" viewBox="0 0 820 330" style={{ marginTop: 14 }} aria-hidden>
+      </div>
+      <svg
+        width="760"
+        height="760"
+        viewBox="0 0 760 760"
+        style={{ position: "absolute", top: 690, left: 0, overflow: "visible" }}
+        aria-hidden
+      >
           <path
-            d="M92 302 C218 296 263 190 410 164 C559 138 601 251 728 252"
+            d="M120 520 C195 510 285 255 370 208 C455 160 545 455 620 452"
             fill="none"
-            stroke="rgba(232,228,220,0.18)"
-            strokeWidth="3"
+            stroke="rgba(213,229,255,0.22)"
+            strokeWidth="2"
+            strokeDasharray="7 12"
           />
           <path
-            d="M92 302 C218 296 263 190 410 164 C559 138 601 251 728 252"
+            d="M120 520 C195 510 285 255 370 208 C455 160 545 455 620 452"
             fill="none"
             stroke={accentColor}
             strokeWidth="3"
-            strokeDasharray="900"
-            strokeDashoffset={900 * (1 - progress)}
+            strokeDasharray="1180"
+            strokeDashoffset={1180 * (1 - progress)}
+            style={{ filter: `drop-shadow(0 0 10px ${accentColor})` }}
           />
           {nodes.map((node) => (
             <g key={node.label}>
-              <circle cx={node.x} cy={node.y} r="14" fill="#0b0d10" stroke={accentColor} strokeWidth="2" />
-              <circle cx={node.x} cy={node.y} r="4" fill="#e8e4dc" />
+              <circle
+                cx={node.x}
+                cy={node.y}
+                r="22"
+                fill="rgba(10,18,35,0.35)"
+                stroke={accentColor}
+                strokeWidth="2"
+              />
+              <circle cx={node.x} cy={node.y} r="5" fill="#f5f2eb" />
               <text
                 x={node.x}
-                y={node.y + 38}
+                y={node.y + 58}
                 textAnchor="middle"
-                fill="#94a3b8"
+                fill="#e7f2ff"
                 fontFamily="Inter, Helvetica, Arial, sans-serif"
-                fontSize="14"
-                fontWeight="700"
-                letterSpacing="2"
+                fontSize="16"
+                fontWeight="800"
+                letterSpacing="2.5"
               >
                 {node.label}
               </text>
@@ -105,14 +114,13 @@ export const RouteDiagramScene: React.FC<SceneGraphicProps> = ({
           <circle
             cx={x}
             cy={y}
-            r="8"
+            r="10"
             fill="#f5f2eb"
             stroke={accentColor}
-            strokeWidth="4"
+            strokeWidth="5"
             style={{ filter: `drop-shadow(0 0 10px ${accentColor})` }}
           />
         </svg>
-      </div>
     </div>
   );
 };

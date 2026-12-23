@@ -9,6 +9,10 @@
     "accentColor": "#FF6B00",
     "bpm": 120
   },
+  "character": {
+    "outfit": "finance_suit",
+    "pose": "analytical"
+  },
   "audio": {
     "voiceover": "temp/voice.mp3",
     "bgm": "assets/bgm/dark_pulse_120.mp3",

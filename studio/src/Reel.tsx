@@ -9,22 +9,29 @@ import {
 } from "remotion";
 import type {
   DocumentarySceneMetadata,
+  NarratorCharacter as NarratorCharacterData,
   RenderScene,
   RenderTimeline,
 } from "./types";
 import { AudioTrack } from "./components/AudioTrack";
 import { DocumentaryAtmosphere } from "./components/DocumentaryAtmosphere";
-import { FactCitationCard } from "./components/FactCitationCard";
+import { ExplainerStage } from "./components/ExplainerStage";
 import { KineticCaption } from "./components/KineticCaption";
 import { ProgressBar } from "./components/ProgressBar";
 import { SceneArtwork } from "./components/SceneArtwork";
-import { StageScene } from "./components/StageScene";
+import { sceneCameraBeat } from "./components/sceneMotion";
+import { getSceneTheme } from "./components/sceneTheme";
+import { SAFE } from "./constants";
 
 const TRANSITION_FRAMES = 14;
 const DEFAULT_SCENE_METADATA: DocumentarySceneMetadata = {
   label: "THE ARCHIVE",
   headline: "The story takes shape",
   sceneType: "dossier",
+};
+const DEFAULT_NARRATOR_CHARACTER: NarratorCharacterData = {
+  outfit: "editorial_casual",
+  pose: "explaining",
 };
 
 export interface ReelProps extends Record<string, unknown> {
@@ -39,11 +46,11 @@ interface SceneLayerProps {
   sceneIndex: number;
   metadata: DocumentarySceneMetadata;
   sceneMetadata: DocumentarySceneMetadata[];
+  topic: string;
   frame: number;
   energy: number;
   totalFrames: number;
   fps: number;
-  accentColor: string;
 }
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -73,7 +80,7 @@ const SceneLayer: React.FC<SceneLayerProps> = ({
   energy,
   totalFrames,
   fps,
-  accentColor,
+  topic,
 }) => {
   const start = scene.startFrame;
   const end = start + scene.durationFrames;
@@ -96,28 +103,85 @@ const SceneLayer: React.FC<SceneLayerProps> = ({
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const scale = 1 + progress * 0.06 + energy * 0.004;
-  const driftX = Math.sin((frame + sceneIndex * 19) / 88) * 3;
-  const background = scene.visual.type === "color" ? scene.visual.ref : "#0b0d10";
+  const cutPulse = interpolate(localFrame, [0, 3, 18], [0, 0.1, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const scale = 1 + progress * 0.08 + energy * 0.006 + cutPulse * 0.08;
+  const driftX = Math.sin((frame + sceneIndex * 19) / 82) * 9;
+  const driftY = Math.cos((frame + sceneIndex * 23) / 118) * 6;
+  const camera = sceneCameraBeat(Math.max(0, localFrame), fps, sceneIndex);
+  const theme = getSceneTheme(topic, metadata);
+  const background =
+    scene.visual.type === "color" ? scene.visual.ref : theme.background;
+  const timeSeconds = Math.floor(frame / fps);
+  const timecode = `${String(Math.floor(timeSeconds / 60)).padStart(2, "0")}:${String(timeSeconds % 60).padStart(2, "0")}`;
 
   return (
     <AbsoluteFill
       style={{
         overflow: "hidden",
-        backgroundColor: scene.stage ? "transparent" : background,
+        backgroundColor: "transparent",
         opacity,
-        transform: `translate3d(${driftX}px, 0, 0) scale(${scale})`,
+        transform: `perspective(1600px) translate3d(${driftX + camera.x}px, ${driftY + camera.y}px, 0) rotateY(${camera.rotateY}deg) rotateZ(${camera.rotateZ}deg) scale(${scale})`,
         transformOrigin: "50% 50%",
       }}
     >
+      {!scene.stage && (
+        <AbsoluteFill style={{ backgroundColor: background, opacity: 0.16 }} />
+      )}
       <SceneArtwork
         metadata={metadata}
         sceneMetadata={sceneMetadata}
         sceneIndex={sceneIndex}
-        accentColor={accentColor}
+        accentColor={theme.accent}
         frame={Math.max(0, localFrame)}
         durationFrames={scene.durationFrames}
         fps={fps}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: SAFE.top + 32,
+          left: SAFE.side,
+          right: SAFE.side,
+          display: "flex",
+          justifyContent: "space-between",
+          color: "rgba(220,234,255,0.68)",
+          fontFamily: "Inter, Helvetica, Arial, sans-serif",
+          fontSize: 13,
+          fontWeight: 700,
+          letterSpacing: 2,
+          textTransform: "uppercase",
+          opacity: 0.9,
+          pointerEvents: "none",
+        }}
+      >
+        <span>
+          FIELD {String(sceneIndex + 1).padStart(2, "0")} / {String(sceneMetadata.length).padStart(2, "0")}
+        </span>
+        <span>{timecode}</span>
+      </div>
+      <svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 1080 1920"
+        preserveAspectRatio="none"
+        style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
+        aria-hidden
+      >
+        <path
+          d="M80 238 H110 M80 238 V268 M1000 238 H970 M1000 238 V268 M80 1365 H110 M80 1365 V1335 M1000 1365 H970 M1000 1365 V1335"
+          fill="none"
+          stroke={theme.accent}
+          strokeWidth="1.5"
+        />
+      </svg>
+      <AbsoluteFill
+        style={{
+          background: `radial-gradient(ellipse at 50% 52%, ${theme.accent}${Math.round(cutPulse * 0.7 * 255).toString(16).padStart(2, "0")}, transparent 62%)`,
+          pointerEvents: "none",
+        }}
       />
     </AbsoluteFill>
   );
@@ -144,31 +208,41 @@ export const Reel: React.FC<ReelProps> = ({
       ),
     [sceneMetadata, timeline.scenes],
   );
-  const parallaxX = Math.sin(frame / 110) * 4;
-  const parallaxY = Math.cos(frame / 145) * 3;
-  const activeStageScene = timeline.scenes.find(
+  const character = timeline.character ?? DEFAULT_NARRATOR_CHARACTER;
+  const parallaxX = Math.sin(frame / 110) * 8;
+  const parallaxY = Math.cos(frame / 145) * 6;
+  const activeSceneIndex = timeline.scenes.findIndex(
     (scene) =>
-      scene.stage !== undefined &&
       frame >= scene.startFrame &&
       frame < scene.startFrame + scene.durationFrames,
   );
-
+  const activeScene = timeline.scenes[activeSceneIndex];
+  const activeMetadata =
+    activeSceneIndex >= 0
+      ? completeMetadata[activeSceneIndex]
+      : DEFAULT_SCENE_METADATA;
+  const activeTheme = getSceneTheme(timeline.meta.title, activeMetadata);
   return (
-    <AbsoluteFill style={{ backgroundColor: "#0b0d10", overflow: "hidden" }}>
-      <DocumentaryAtmosphere frame={frame} energy={energy} />
+    <AbsoluteFill style={{ backgroundColor: activeTheme.background, overflow: "hidden" }}>
+      <DocumentaryAtmosphere frame={frame} energy={energy} theme={activeTheme} />
       <AbsoluteFill
         style={{
-          transform: `translate3d(${parallaxX}px, ${parallaxY}px, 0) scale(${1 + energy * 0.006})`,
+          transform: `translate3d(${parallaxX}px, ${parallaxY}px, 0) scale(${1 + energy * 0.01})`,
           transformOrigin: "50% 50%",
         }}
       >
-        {activeStageScene?.stage && (
-          <StageScene
-            stage={activeStageScene.stage}
-            frame={frame - activeStageScene.startFrame}
-            durationFrames={activeStageScene.durationFrames}
+        {activeScene && (
+          <ExplainerStage
+            character={character}
+            metadata={activeMetadata}
+            frame={frame}
+            sceneFrame={frame - activeScene.startFrame}
+            sceneIndex={activeSceneIndex}
+            sceneCount={timeline.scenes.length}
+            durationFrames={activeScene.durationFrames}
             energy={energy}
             fps={fps}
+            theme={activeTheme}
           />
         )}
         {timeline.scenes.map((scene, index) => {
@@ -189,15 +263,14 @@ export const Reel: React.FC<ReelProps> = ({
                 energy={energy}
                 totalFrames={durationFrames}
                 fps={fps}
-                accentColor={timeline.meta.accentColor}
+                topic={timeline.meta.title}
               />
             </Sequence>
           );
         })}
       </AbsoluteFill>
-      <FactCitationCard timeline={timeline} />
-      <KineticCaption captions={timeline.captions} />
-      <ProgressBar durationFrames={durationFrames} />
+      <KineticCaption captions={timeline.captions} accentColor={activeTheme.accent} />
+      <ProgressBar durationFrames={durationFrames} accentColor={activeTheme.accent} />
       <AudioTrack available={audioAvailable} />
     </AbsoluteFill>
   );

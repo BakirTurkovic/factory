@@ -2,11 +2,26 @@
 from __future__ import annotations
 
 import re
-from typing import NotRequired, TypedDict
+from typing import Literal, NotRequired, TypeGuard, TypedDict
 from urllib.parse import urlparse
 
 SCENE_TYPES = {"dossier", "timeline", "stat", "route", "quote"}
 EXPECTED_SCENE_COUNT = 10
+CharacterOutfit = Literal[
+    "finance_suit", "tech_turtleneck", "history_coat", "editorial_casual"
+]
+CharacterPose = Literal["explaining", "serious", "analytical"]
+CHARACTER_OUTFITS: frozenset[CharacterOutfit] = frozenset({
+    "finance_suit",
+    "tech_turtleneck",
+    "history_coat",
+    "editorial_casual",
+})
+CHARACTER_POSES: frozenset[CharacterPose] = frozenset({
+    "explaining",
+    "serious",
+    "analytical",
+})
 
 _NUMBER_WORDS = {
     "zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
@@ -30,6 +45,11 @@ _SENTENCE_STARTERS = {
 class ScriptTopic(TypedDict):
     title: str
     hook: str
+
+
+class DirectorCharacter(TypedDict):
+    outfit: CharacterOutfit
+    pose: CharacterPose
 
 
 class ScriptFact(TypedDict):
@@ -58,6 +78,7 @@ class DirectorScene(TypedDict):
 
 class ScriptDocument(TypedDict):
     topic: ScriptTopic
+    character: DirectorCharacter
     facts: list[ScriptFact]
     narration: list[NarrationSentence]
     sceneMetadata: list[DirectorScene]
@@ -98,6 +119,30 @@ def _string_list(value: object, path: str, *, allow_empty: bool) -> list[str]:
     if not allow_empty and not result:
         raise ValueError(f"{path} must contain at least one item")
     return result
+
+
+def _is_character_outfit(value: str) -> TypeGuard[CharacterOutfit]:
+    return value in CHARACTER_OUTFITS
+
+
+def _is_character_pose(value: str) -> TypeGuard[CharacterPose]:
+    return value in CHARACTER_POSES
+
+
+def validate_character(value: object, path: str = "character") -> DirectorCharacter:
+    character = _object(value, path)
+    _exact_keys(character, {"outfit", "pose"}, set(), path)
+    outfit = _string(character["outfit"], f"{path}.outfit")
+    pose = _string(character["pose"], f"{path}.pose")
+    if not _is_character_outfit(outfit):
+        raise ValueError(
+            f"{path}.outfit must be one of {', '.join(sorted(CHARACTER_OUTFITS))}"
+        )
+    if not _is_character_pose(pose):
+        raise ValueError(
+            f"{path}.pose must be one of {', '.join(sorted(CHARACTER_POSES))}"
+        )
+    return {"outfit": outfit, "pose": pose}
 
 
 def is_specific_page_url(value: str) -> bool:
@@ -354,7 +399,12 @@ def _validate_scene_metadata(
 
 def validate_script_document(value: object) -> ScriptDocument:
     document = _object(value, "script")
-    _exact_keys(document, {"topic", "facts", "narration", "sceneMetadata"}, set(), "script")
+    _exact_keys(
+        document,
+        {"topic", "character", "facts", "narration", "sceneMetadata"},
+        set(),
+        "script",
+    )
 
     topic_data = _object(document["topic"], "topic")
     _exact_keys(topic_data, {"title", "hook"}, set(), "topic")
@@ -362,11 +412,13 @@ def validate_script_document(value: object) -> ScriptDocument:
         "title": _string(topic_data["title"], "topic.title"),
         "hook": _string(topic_data["hook"], "topic.hook"),
     }
+    character = validate_character(document["character"])
     facts = validate_facts(document["facts"])
     narration = validate_narration(document["narration"], facts, topic["hook"])
     scenes = _validate_scene_metadata(document["sceneMetadata"], facts, narration)
     return {
         "topic": topic,
+        "character": character,
         "facts": facts,
         "narration": narration,
         "sceneMetadata": scenes,
