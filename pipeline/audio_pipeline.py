@@ -13,7 +13,10 @@ import asyncio
 import json
 import math
 from pathlib import Path
-from typing import TypedDict
+from typing import TYPE_CHECKING, TypedDict
+
+if TYPE_CHECKING:
+    import numpy as np
 
 FPS = 30
 DEFAULT_VOICE = "en-US-ChristopherNeural"
@@ -27,6 +30,37 @@ class Caption(TypedDict):
     startFrame: int
     endFrame: int
     highlight: bool
+
+
+def _decode_audio(audio_path: str, sample_rate: int) -> np.ndarray:
+    import av
+    import numpy as np
+
+    decoded_frames: list[np.ndarray] = []
+    with av.open(audio_path, mode="r") as container:
+        if not container.streams.audio:
+            raise ValueError(f"audio stream not found: {audio_path}")
+        resampler = av.audio.resampler.AudioResampler(
+            format="fltp",
+            layout="mono",
+            rate=sample_rate,
+        )
+        for frame in container.decode(audio=0):
+            decoded_frames.extend(
+                output.to_ndarray().reshape(-1)
+                for output in resampler.resample(frame)
+            )
+        decoded_frames.extend(
+            output.to_ndarray().reshape(-1)
+            for output in resampler.resample(None)
+        )
+
+    if not decoded_frames:
+        raise ValueError(f"audio contains no decodable samples: {audio_path}")
+    samples = np.concatenate(decoded_frames).astype(np.float32, copy=False)
+    if not np.isfinite(samples).all():
+        raise ValueError(f"audio contains non-finite samples: {audio_path}")
+    return samples
 
 
 async def _save_tts(text: str, output_path: Path, voice: str) -> None:
@@ -60,6 +94,7 @@ def generate_tts(
 
 def align_words(audio_path: str, model_size: str = "base") -> list[Caption]:
     """Transcribe speech and return schema-shaped, word-level captions."""
+    import numpy as np
     from faster_whisper import WhisperModel
     from mutagen.mp3 import MP3
 
@@ -67,10 +102,11 @@ def align_words(audio_path: str, model_size: str = "base") -> list[Caption]:
     audio_frames = round(float(MP3(audio).info.length) * FPS)
     if audio_frames <= 0:
         raise ValueError(f"audio has no measurable duration: {audio}")
+    audio_samples = _decode_audio(str(audio), sample_rate=16000)
 
     model = WhisperModel(model_size, device="cpu", compute_type="int8")
     segments, _ = model.transcribe(
-        str(audio),
+        np.asarray(audio_samples),
         language="en",
         word_timestamps=True,
     )
@@ -106,15 +142,8 @@ def extract_audio_energy(audio_path: str, fps: int = FPS) -> list[float]:
         raise ValueError("fps must be a positive integer")
 
     import numpy as np
-    from faster_whisper.audio import decode_audio
-
     sample_rate = fps * 1000
-    decoded = decode_audio(audio_path, sampling_rate=sample_rate)
-    samples = np.asarray(decoded, dtype=np.float32).reshape(-1)
-    if samples.size == 0:
-        raise ValueError(f"audio contains no samples: {audio_path}")
-    if not np.isfinite(samples).all():
-        raise ValueError(f"audio contains non-finite samples: {audio_path}")
+    samples = _decode_audio(audio_path, sample_rate=sample_rate)
 
     samples_per_frame = 1000
     frame_count = max(1, round(samples.size / samples_per_frame))

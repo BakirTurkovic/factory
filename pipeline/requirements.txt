@@ -6,5 +6,6 @@ google-auth-oauthlib
 edge-tts>=7.0.0
 faster-whisper>=1.0.0
 mutagen>=1.47.0
+av>=14.0
 numpy>=1.26
 pytest

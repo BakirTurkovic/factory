@@ -9,4 +9,5 @@ temp/*
 !output/.gitkeep
 !temp/.gitkeep
 studio/out/
+/studio/public/narration.mp3
 .DS_Store

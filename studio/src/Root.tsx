@@ -26,6 +26,7 @@ const isTimeline = (value: unknown): value is Timeline => {
 const propsSchema = z.object({
   timeline: z.custom<Timeline>(isTimeline),
   audioEnergy: z.array(z.number().min(0).max(1)).optional(),
+  audioAvailable: z.boolean().optional(),
 });
 
 export const Root: React.FC = () => {
@@ -39,7 +40,7 @@ export const Root: React.FC = () => {
       height={HEIGHT}
       fps={FPS}
       durationInFrames={timeline.meta.durationFrames}
-      defaultProps={{ timeline, audioEnergy: [] }}
+      defaultProps={{ timeline, audioEnergy: [], audioAvailable: false }}
       calculateMetadata={({ props }) => ({
         durationInFrames: props.timeline.meta.durationFrames,
       })}
