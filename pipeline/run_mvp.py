@@ -217,10 +217,10 @@ def main() -> int:
         duration_seconds = generate_tts(text, str(VOICE_PATH), args.voice, args.rate)
         timeline_duration_seconds = duration_seconds + BREATHING_ROOM_SECONDS
         duration_frames = duration_to_frames(timeline_duration_seconds)
-        if not 1350 <= duration_frames <= 1950:
+        if not 1050 <= duration_frames <= 1950:
             raise ValueError(
                 f"narration plus breathing room is {timeline_duration_seconds:.2f}s, "
-                "outside the 45-65s timeline limit; adjust the script length"
+                "outside the 35-65s timeline limit; adjust the script length"
             )
         PUBLIC_AUDIO_PATH.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(VOICE_PATH, PUBLIC_AUDIO_PATH)
