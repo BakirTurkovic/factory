@@ -4,17 +4,21 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "remotion studio src/index.ts",
-    "render": "remotion render src/index.ts Reel ../output/reel.mp4 --props=../temp/remotion_props.json",
+    "render": "remotion render src/index.ts Reel ../output/reel.mp4 --props=../temp/remotion_props.json --gl=angle-egl",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@react-three/fiber": "8.18.0",
     "@remotion/cli": "4.0.250",
-    "remotion": "4.0.250",
+    "@remotion/three": "4.0.250",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "remotion": "4.0.250",
+    "three": "0.170.0"
   },
   "devDependencies": {
     "@types/react": "18.3.3",
+    "@types/three": "0.170.0",
     "typescript": "5.5.4",
     "zod": "3.23.8"
   }
