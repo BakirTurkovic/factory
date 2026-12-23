@@ -21,7 +21,6 @@ import { ProgressBar } from "./components/ProgressBar";
 import { SceneArtwork } from "./components/SceneArtwork";
 import { sceneCameraBeat } from "./components/sceneMotion";
 import { getSceneTheme } from "./components/sceneTheme";
-import { SAFE } from "./constants";
 
 const TRANSITION_FRAMES = 14;
 const DEFAULT_SCENE_METADATA: DocumentarySceneMetadata = {
@@ -114,8 +113,6 @@ const SceneLayer: React.FC<SceneLayerProps> = ({
   const theme = getSceneTheme(topic, metadata);
   const background =
     scene.visual.type === "color" ? scene.visual.ref : theme.background;
-  const timeSeconds = Math.floor(frame / fps);
-  const timecode = `${String(Math.floor(timeSeconds / 60)).padStart(2, "0")}:${String(timeSeconds % 60).padStart(2, "0")}`;
 
   return (
     <AbsoluteFill
@@ -139,44 +136,6 @@ const SceneLayer: React.FC<SceneLayerProps> = ({
         durationFrames={scene.durationFrames}
         fps={fps}
       />
-      <div
-        style={{
-          position: "absolute",
-          top: SAFE.top + 32,
-          left: SAFE.side,
-          right: SAFE.side,
-          display: "flex",
-          justifyContent: "space-between",
-          color: "rgba(220,234,255,0.68)",
-          fontFamily: "Inter, Helvetica, Arial, sans-serif",
-          fontSize: 13,
-          fontWeight: 700,
-          letterSpacing: 2,
-          textTransform: "uppercase",
-          opacity: 0.9,
-          pointerEvents: "none",
-        }}
-      >
-        <span>
-          FIELD {String(sceneIndex + 1).padStart(2, "0")} / {String(sceneMetadata.length).padStart(2, "0")}
-        </span>
-        <span>{timecode}</span>
-      </div>
-      <svg
-        width="100%"
-        height="100%"
-        viewBox="0 0 1080 1920"
-        preserveAspectRatio="none"
-        style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
-        aria-hidden
-      >
-        <path
-          d="M80 238 H110 M80 238 V268 M1000 238 H970 M1000 238 V268 M80 1365 H110 M80 1365 V1335 M1000 1365 H970 M1000 1365 V1335"
-          fill="none"
-          stroke={theme.accent}
-          strokeWidth="1.5"
-        />
-      </svg>
       <AbsoluteFill
         style={{
           background: `radial-gradient(ellipse at 50% 52%, ${theme.accent}${Math.round(cutPulse * 0.7 * 255).toString(16).padStart(2, "0")}, transparent 62%)`,
@@ -221,7 +180,38 @@ export const Reel: React.FC<ReelProps> = ({
     activeSceneIndex >= 0
       ? completeMetadata[activeSceneIndex]
       : DEFAULT_SCENE_METADATA;
+  const activeSceneEnd = activeScene
+    ? activeScene.startFrame + activeScene.durationFrames
+    : durationFrames;
   const activeTheme = getSceneTheme(timeline.meta.title, activeMetadata);
+  const sceneCueText = useMemo(() => {
+    if (!activeScene) {
+      return `${timeline.meta.title} ${activeMetadata.label} ${activeMetadata.headline}`;
+    }
+
+    const sceneEnd = activeScene.startFrame + activeScene.durationFrames;
+    const narration = timeline.captions
+      .filter(
+        (caption) =>
+          caption.startFrame < sceneEnd &&
+          caption.endFrame > activeScene.startFrame,
+      )
+      .map((caption) => caption.word)
+      .join(" ");
+
+    return [
+      timeline.meta.title,
+      activeMetadata.label,
+      activeMetadata.headline,
+      activeMetadata.metric ?? "",
+      activeMetadata.year ?? "",
+      activeMetadata.date ?? "",
+      narration,
+      activeScene.layout,
+      activeScene.visual.ref,
+      activeScene.overlay ?? "",
+    ].join(" ");
+  }, [activeMetadata, activeScene, timeline.captions, timeline.meta.title]);
   return (
     <AbsoluteFill style={{ backgroundColor: activeTheme.background, overflow: "hidden" }}>
       <DocumentaryAtmosphere frame={frame} energy={energy} theme={activeTheme} />
@@ -243,6 +233,7 @@ export const Reel: React.FC<ReelProps> = ({
             energy={energy}
             fps={fps}
             theme={activeTheme}
+            cueText={sceneCueText}
           />
         )}
         {timeline.scenes.map((scene, index) => {
@@ -269,7 +260,12 @@ export const Reel: React.FC<ReelProps> = ({
           );
         })}
       </AbsoluteFill>
-      <KineticCaption captions={timeline.captions} accentColor={activeTheme.accent} />
+      <KineticCaption
+        captions={timeline.captions}
+        accentColor={activeTheme.accent}
+        sceneStartFrame={activeScene?.startFrame ?? 0}
+        sceneEndFrame={activeSceneEnd}
+      />
       <ProgressBar durationFrames={durationFrames} accentColor={activeTheme.accent} />
       <AudioTrack available={audioAvailable} />
     </AbsoluteFill>
