@@ -136,10 +136,10 @@ def _scene_segments(duration_frames: int, scene_count: int | None = None) -> lis
     start_frame = 0
     for index in range(scene_count):
         scene_duration = base_duration + (1 if index < extra_frames else 0)
-        if not 4 * FPS <= scene_duration <= 7 * FPS:
+        if not 2 * FPS <= scene_duration <= 7 * FPS:
             raise ValueError(
                 f"scene {index + 1} would last {scene_duration / FPS:.2f}s; "
-                "scene beats must be 4-7 seconds"
+                "scene beats must be 2-7 seconds"
             )
         scenes.append(
             {
@@ -217,10 +217,10 @@ def main() -> int:
         duration_seconds = generate_tts(text, str(VOICE_PATH), args.voice, args.rate)
         timeline_duration_seconds = duration_seconds + BREATHING_ROOM_SECONDS
         duration_frames = duration_to_frames(timeline_duration_seconds)
-        if not 1050 <= duration_frames <= 1950:
+        if not 750 <= duration_frames <= 1950:
             raise ValueError(
                 f"narration plus breathing room is {timeline_duration_seconds:.2f}s, "
-                "outside the 35-65s timeline limit; adjust the script length"
+                "outside the 25-65s timeline limit; adjust the script length"
             )
         PUBLIC_AUDIO_PATH.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(VOICE_PATH, PUBLIC_AUDIO_PATH)

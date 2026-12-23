@@ -17,7 +17,7 @@
         "fps": { "const": 30 },
         "width": { "const": 1080 },
         "height": { "const": 1920 },
-        "durationFrames": { "type": "integer", "minimum": 1050, "maximum": 1950 },
+        "durationFrames": { "type": "integer", "minimum": 750, "maximum": 1950 },
         "accentColor": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
         "bpm": { "type": "integer", "minimum": 60, "maximum": 200 }
       }
