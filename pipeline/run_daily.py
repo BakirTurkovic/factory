@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import time
 from datetime import date
 from pathlib import Path
 
@@ -21,16 +22,23 @@ def run(cmd):
     print(f"> {' '.join(cmd)}", flush=True)
     subprocess.run(cmd, cwd=ROOT, check=True)
 
-try:
-    run([sys.executable, "pipeline/1_generate_script.py", "--auto-wiki", "--model", "gemini-2.5-flash"])
-except subprocess.CalledProcessError:
-    print("gemini-2.5-flash nije uspio, pokusavam fallback gemini-2.5-flash-lite...", flush=True)
-    run([sys.executable, "pipeline/1_generate_script.py", "--auto-wiki", "--model", "gemini-2.5-flash-lite"])
+# 1. Generisi skriptu sa gemini-3.5-flash-lite (do 3 pokusaja zbog povremenih 503 gresaka)
+for attempt in range(1, 4):
+    try:
+        run([sys.executable, "pipeline/1_generate_script.py", "--auto-wiki", "--model", "gemini-3.5-flash-lite"])
+        break
+    except subprocess.CalledProcessError:
+        if attempt == 3:
+            raise
+        print(f"Pokusaj {attempt} nije uspio, cekam 30s pa pokusavam ponovo...", flush=True)
+        time.sleep(30)
 
+# 2. Render, QA i javni upload
 run([sys.executable, "pipeline/run_mvp.py", "--script-json", "temp/script.json"])
 run([sys.executable, "pipeline/qa_checks.py"])
 run([sys.executable, "pipeline/upload_youtube.py", "--approved"])
 
+# 3. Zabiljezi da je danasnji upload gotov
 script_data = json.loads((ROOT / "temp" / "script.json").read_text())
 STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
 STATE_FILE.write_text(json.dumps({
