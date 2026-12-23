@@ -12,6 +12,22 @@ export interface Caption {
 // Additional render props; these fields are not part of the timeline contract.
 export type DocumentarySceneType = "dossier" | "timeline" | "stat" | "route" | "quote";
 
+export type HeroPropType =
+  | "globe"
+  | "flag"
+  | "currency"
+  | "company_badge"
+  | "bar_chart"
+  | "trend_arrow"
+  | "document";
+
+// Scene-level render metadata carried beside the timeline contract.
+export interface HeroProp {
+  type: HeroPropType;
+  label: string;
+  country_code?: "US" | "DE" | "JP" | "GB" | "FR";
+}
+
 export interface DocumentarySceneMetadata {
   label: string;
   headline: string;
@@ -19,6 +35,21 @@ export interface DocumentarySceneMetadata {
   metric?: string;
   year?: number | string;
   date?: string;
+  hero_prop?: HeroProp;
+}
+
+// Render-only sidecar data from remotion_props.json, never part of the timeline.
+export interface VisualTheme {
+  palette: {
+    bg_top: string;
+    bg_bottom: string;
+    accent_hex: string;
+  };
+  character: {
+    preset: "executive" | "engineer" | "historian" | "scientist" | "diplomat";
+    tie_or_accent_hex: string;
+    handheld_prop: "none" | "briefcase" | "tablet" | "document" | "microphone";
+  };
 }
 
 export interface Scene {

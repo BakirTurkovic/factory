@@ -1,4 +1,4 @@
-import type { DocumentarySceneMetadata } from "../types";
+import type { DocumentarySceneMetadata, VisualTheme } from "../types";
 
 export type SceneThemeKind =
   | "finance"
@@ -10,6 +10,8 @@ export type SceneThemeKind =
 export interface SceneTheme {
   kind: SceneThemeKind;
   background: string;
+  bgTop: string;
+  bgBottom: string;
   glow: string;
   accent: string;
   secondary: string;
@@ -21,6 +23,8 @@ const THEMES: Record<SceneThemeKind, SceneTheme> = {
   finance: {
     kind: "finance",
     background: "#091322",
+    bgTop: "#091322",
+    bgBottom: "#101d31",
     glow: "#1d57a3",
     accent: "#ffc15b",
     secondary: "#43d9ff",
@@ -30,6 +34,8 @@ const THEMES: Record<SceneThemeKind, SceneTheme> = {
   geopolitics: {
     kind: "geopolitics",
     background: "#0a1428",
+    bgTop: "#0a1428",
+    bgBottom: "#111c35",
     glow: "#233b88",
     accent: "#55d9ff",
     secondary: "#8b91ff",
@@ -39,6 +45,8 @@ const THEMES: Record<SceneThemeKind, SceneTheme> = {
   science: {
     kind: "science",
     background: "#0a1229",
+    bgTop: "#0a1229",
+    bgBottom: "#121a36",
     glow: "#3942a8",
     accent: "#64efff",
     secondary: "#b28aff",
@@ -48,6 +56,8 @@ const THEMES: Record<SceneThemeKind, SceneTheme> = {
   business: {
     kind: "business",
     background: "#0a1725",
+    bgTop: "#0a1725",
+    bgBottom: "#102632",
     glow: "#16657a",
     accent: "#55e6c1",
     secondary: "#ffc15b",
@@ -57,6 +67,8 @@ const THEMES: Record<SceneThemeKind, SceneTheme> = {
   general: {
     kind: "general",
     background: "#0b1427",
+    bgTop: "#0b1427",
+    bgBottom: "#121c34",
     glow: "#2b438d",
     accent: "#65dcff",
     secondary: "#ffad67",
@@ -71,9 +83,11 @@ const matchesAny = (text: string, terms: string[]): boolean =>
 export const getSceneTheme = (
   topic: string,
   metadata: DocumentarySceneMetadata,
+  visualTheme?: VisualTheme,
 ): SceneTheme => {
   const text = `${topic} ${metadata.label} ${metadata.headline} ${metadata.metric ?? ""} ${metadata.date ?? ""}`.toLowerCase();
 
+  let theme: SceneTheme;
   if (
     /(^|\W)ai($|\W)/.test(text) ||
     matchesAny(text, [
@@ -94,9 +108,8 @@ export const getSceneTheme = (
       "invention",
     ])
   ) {
-    return THEMES.science;
-  }
-  if (
+    theme = THEMES.science;
+  } else if (
     matchesAny(text, [
       "econom",
       "finance",
@@ -113,9 +126,8 @@ export const getSceneTheme = (
       "gold",
     ])
   ) {
-    return THEMES.finance;
-  }
-  if (
+    theme = THEMES.finance;
+  } else if (
     matchesAny(text, [
       "geopolit",
       "war",
@@ -138,9 +150,8 @@ export const getSceneTheme = (
       "campaign",
     ])
   ) {
-    return THEMES.geopolitics;
-  }
-  if (
+    theme = THEMES.geopolitics;
+  } else if (
     matchesAny(text, [
       "business",
       "company",
@@ -155,8 +166,20 @@ export const getSceneTheme = (
       "manufactur",
     ])
   ) {
-    return THEMES.business;
+    theme = THEMES.business;
+  } else {
+    theme = THEMES.general;
   }
+  if (!visualTheme) return theme;
 
-  return THEMES.general;
+  const { bg_top: bgTop, bg_bottom: bgBottom, accent_hex: accent } =
+    visualTheme.palette;
+  return {
+    ...theme,
+    background: bgTop,
+    bgTop,
+    bgBottom,
+    accent,
+    glow: accent,
+  };
 };

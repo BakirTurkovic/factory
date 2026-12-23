@@ -12,6 +12,7 @@ import type {
   NarratorCharacter as NarratorCharacterData,
   RenderScene,
   RenderTimeline,
+  VisualTheme,
 } from "./types";
 import { AudioTrack } from "./components/AudioTrack";
 import { DocumentaryAtmosphere } from "./components/DocumentaryAtmosphere";
@@ -38,6 +39,8 @@ export interface ReelProps extends Record<string, unknown> {
   audioEnergy?: number[];
   audioAvailable?: boolean;
   sceneMetadata?: DocumentarySceneMetadata[];
+  visualTheme?: VisualTheme;
+  bgmPath?: string;
 }
 
 interface SceneLayerProps {
@@ -50,6 +53,7 @@ interface SceneLayerProps {
   energy: number;
   totalFrames: number;
   fps: number;
+  visualTheme?: VisualTheme;
 }
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -80,6 +84,7 @@ const SceneLayer: React.FC<SceneLayerProps> = ({
   totalFrames,
   fps,
   topic,
+  visualTheme,
 }) => {
   const start = scene.startFrame;
   const end = start + scene.durationFrames;
@@ -110,7 +115,7 @@ const SceneLayer: React.FC<SceneLayerProps> = ({
   const driftX = Math.sin((frame + sceneIndex * 19) / 82) * 9;
   const driftY = Math.cos((frame + sceneIndex * 23) / 118) * 6;
   const camera = sceneCameraBeat(Math.max(0, localFrame), fps, sceneIndex);
-  const theme = getSceneTheme(topic, metadata);
+  const theme = getSceneTheme(topic, metadata, visualTheme);
   const background =
     scene.visual.type === "color" ? scene.visual.ref : theme.background;
 
@@ -151,6 +156,8 @@ export const Reel: React.FC<ReelProps> = ({
   audioEnergy = [],
   audioAvailable = false,
   sceneMetadata = [],
+  visualTheme,
+  bgmPath,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -183,7 +190,11 @@ export const Reel: React.FC<ReelProps> = ({
   const activeSceneEnd = activeScene
     ? activeScene.startFrame + activeScene.durationFrames
     : durationFrames;
-  const activeTheme = getSceneTheme(timeline.meta.title, activeMetadata);
+  const activeTheme = getSceneTheme(
+    timeline.meta.title,
+    activeMetadata,
+    visualTheme,
+  );
   const sceneCueText = useMemo(() => {
     if (!activeScene) {
       return `${timeline.meta.title} ${activeMetadata.label} ${activeMetadata.headline}`;
@@ -206,6 +217,7 @@ export const Reel: React.FC<ReelProps> = ({
       activeMetadata.metric ?? "",
       activeMetadata.year ?? "",
       activeMetadata.date ?? "",
+      activeMetadata.hero_prop?.label ?? "",
       narration,
       activeScene.layout,
       activeScene.visual.ref,
@@ -224,6 +236,7 @@ export const Reel: React.FC<ReelProps> = ({
         {activeScene && (
           <ExplainerStage
             character={character}
+            visualCharacter={visualTheme?.character}
             metadata={activeMetadata}
             frame={frame}
             sceneFrame={frame - activeScene.startFrame}
@@ -255,6 +268,7 @@ export const Reel: React.FC<ReelProps> = ({
                 totalFrames={durationFrames}
                 fps={fps}
                 topic={timeline.meta.title}
+                visualTheme={visualTheme}
               />
             </Sequence>
           );
@@ -267,7 +281,13 @@ export const Reel: React.FC<ReelProps> = ({
         sceneEndFrame={activeSceneEnd}
       />
       <ProgressBar durationFrames={durationFrames} accentColor={activeTheme.accent} />
-      <AudioTrack available={audioAvailable} />
+      <AudioTrack
+        available={audioAvailable}
+        audioEnergy={smoothedEnergy}
+        durationFrames={durationFrames}
+        fps={fps}
+        bgmPath={bgmPath}
+      />
     </AbsoluteFill>
   );
 };

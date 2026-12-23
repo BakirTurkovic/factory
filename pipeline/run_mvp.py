@@ -10,6 +10,7 @@ Contract-only sample (does not call TTS or Whisper):
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import shutil
 import sys
@@ -32,6 +33,7 @@ if __package__:
     )
     from .script_contract import (
         DirectorCharacter,
+        VisualTheme,
         default_scene_metadata,
         renderer_scene_metadata,
         validate_character,
@@ -42,6 +44,7 @@ else:
     from build_timeline import ROOT, duration_to_frames, sample_inputs, write_and_validate
     from script_contract import (
         DirectorCharacter,
+        VisualTheme,
         default_scene_metadata,
         renderer_scene_metadata,
         validate_character,
@@ -53,6 +56,7 @@ PUBLIC_AUDIO_PATH = ROOT / "studio" / "public" / "narration.mp3"
 TIMELINE_PATH = ROOT / "temp" / "timeline.json"
 REMOTION_PROPS_PATH = ROOT / "temp" / "remotion_props.json"
 CHARACTER_ASSET_DIR = ROOT / "studio" / "public" / "character"
+BGM_DIRECTORY = ROOT / "studio" / "public" / "audio" / "bgm"
 ACCENT_COLOR = "#D97706"
 BREATHING_ROOM_SECONDS = 0.5
 LAYOUTS = ("three_hero", "split_info", "big_number")
@@ -60,12 +64,31 @@ BACKGROUNDS = ("#0B0D10", "#101216", "#0B0D10")
 CAMERA_MOVES = ("push_in", "pan", "pull_out")
 
 
+def _select_bgm_path(topic: str, bgm_directory: Path = BGM_DIRECTORY) -> str:
+    if not topic.strip():
+        raise ValueError("topic is required to select a background music track")
+    tracks = sorted(
+        track
+        for track in bgm_directory.iterdir()
+        if track.is_file() and track.suffix.casefold() in {".mp3", ".wav"}
+    )
+    if not tracks:
+        raise FileNotFoundError(
+            f"No .mp3 or .wav BGM tracks found in {bgm_directory}"
+        )
+    digest = hashlib.sha256(topic.strip().casefold().encode("utf-8")).digest()
+    index = int.from_bytes(digest[:8], byteorder="big") % len(tracks)
+    return f"audio/bgm/{tracks[index].name}"
+
+
 def _write_remotion_props(
     audio_energy: list[float],
     audio_available: bool,
     scene_metadata: list[dict[str, object]],
     character_asset: str | None = None,
+    visual_theme: VisualTheme | None = None,
 ) -> None:
+    """Write the schema timeline plus Studio-only render inputs in its sidecar."""
     timeline = json.loads(TIMELINE_PATH.read_text(encoding="utf-8"))
     props: dict[str, object] = {
         "timeline": timeline,
@@ -73,8 +96,15 @@ def _write_remotion_props(
         "audioAvailable": audio_available,
         "sceneMetadata": scene_metadata,
     }
+    meta = timeline.get("meta")
+    topic = meta.get("title") if isinstance(meta, dict) else None
+    if not isinstance(topic, str) or not topic.strip():
+        raise ValueError("timeline.meta.title is required to select background music")
+    props["bgmPath"] = _select_bgm_path(topic)
     if character_asset is not None:
         props["characterAsset"] = character_asset
+    if visual_theme is not None:
+        props["visualTheme"] = visual_theme
     REMOTION_PROPS_PATH.write_text(
         json.dumps(props, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
         encoding="utf-8",
@@ -234,6 +264,7 @@ def main() -> int:
                 audio_available=True,
                 scene_metadata=scene_metadata,
                 character_asset=_character_asset_path(script["character"]),
+                visual_theme=script.get("visual_theme"),
             )
         return result
     except ModuleNotFoundError as error:

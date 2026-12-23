@@ -11,12 +11,32 @@ CharacterOutfit = Literal[
     "finance_suit", "tech_turtleneck", "history_coat", "editorial_casual"
 ]
 CharacterPose = Literal["explaining", "serious", "analytical"]
+VisualCharacterPreset = Literal[
+    "executive", "engineer", "historian", "scientist", "diplomat"
+]
+HandheldProp = Literal["none", "briefcase", "tablet", "document", "microphone"]
+HeroPropType = Literal[
+    "globe", "flag", "currency", "company_badge", "bar_chart", "trend_arrow",
+    "document",
+]
+CountryCode = Literal["US", "DE", "JP", "GB", "FR"]
 CHARACTER_OUTFITS: frozenset[CharacterOutfit] = frozenset({
     "finance_suit",
     "tech_turtleneck",
     "history_coat",
     "editorial_casual",
 })
+VISUAL_CHARACTER_PRESETS: frozenset[VisualCharacterPreset] = frozenset({
+    "executive", "engineer", "historian", "scientist", "diplomat",
+})
+HANDHELD_PROPS: frozenset[HandheldProp] = frozenset({
+    "none", "briefcase", "tablet", "document", "microphone",
+})
+HERO_PROP_TYPES: frozenset[HeroPropType] = frozenset({
+    "globe", "flag", "currency", "company_badge", "bar_chart", "trend_arrow",
+    "document",
+})
+COUNTRY_CODES: frozenset[CountryCode] = frozenset({"US", "DE", "JP", "GB", "FR"})
 CHARACTER_POSES: frozenset[CharacterPose] = frozenset({
     "explaining",
     "serious",
@@ -52,6 +72,29 @@ class DirectorCharacter(TypedDict):
     pose: CharacterPose
 
 
+class VisualThemePalette(TypedDict):
+    bg_top: str
+    bg_bottom: str
+    accent_hex: str
+
+
+class VisualThemeCharacter(TypedDict):
+    preset: VisualCharacterPreset
+    tie_or_accent_hex: str
+    handheld_prop: HandheldProp
+
+
+class VisualTheme(TypedDict):
+    palette: VisualThemePalette
+    character: VisualThemeCharacter
+
+
+class HeroProp(TypedDict):
+    type: HeroPropType
+    label: str
+    country_code: NotRequired[CountryCode]
+
+
 class ScriptFact(TypedDict):
     id: str
     claim: str
@@ -71,6 +114,7 @@ class DirectorScene(TypedDict):
     sceneType: str
     factIds: list[str]
     highlightWords: list[str]
+    hero_prop: NotRequired[HeroProp]
     metric: NotRequired[str]
     year: NotRequired[int | str]
     date: NotRequired[str]
@@ -82,6 +126,16 @@ class ScriptDocument(TypedDict):
     facts: list[ScriptFact]
     narration: list[NarrationSentence]
     sceneMetadata: list[DirectorScene]
+    title: NotRequired[str]
+    description: NotRequired[str]
+    tags: NotRequired[list[str]]
+    visual_theme: NotRequired[VisualTheme]
+
+
+class YouTubeMetadata(TypedDict):
+    title: str
+    description: str
+    tags: list[str]
 
 
 def _object(value: object, path: str) -> dict[str, object]:
@@ -110,6 +164,51 @@ def _string(value: object, path: str) -> str:
     return value.strip()
 
 
+def validate_youtube_metadata(value: object) -> YouTubeMetadata:
+    metadata = _object(value, "youtubeMetadata")
+    _exact_keys(metadata, {"title", "description", "tags"}, set(), "youtubeMetadata")
+
+    title = _string(metadata["title"], "youtubeMetadata.title")
+    if len(title) >= 70:
+        raise ValueError("youtubeMetadata.title must be under 70 characters")
+    if not title.endswith("#Shorts"):
+        raise ValueError("youtubeMetadata.title must end with #Shorts")
+
+    description = _string(metadata["description"], "youtubeMetadata.description")
+    hashtags = re.findall(r"(?<!\w)#[A-Za-z0-9_]+", description)
+    if not 3 <= len(hashtags) <= 5 or "#Shorts" not in hashtags:
+        raise ValueError(
+            "youtubeMetadata.description must contain 3-5 hashtags including #Shorts"
+        )
+    prose = re.sub(r"(?:\s*#[A-Za-z0-9_]+)+\s*$", "", description).strip()
+    sentences = [
+        sentence.strip()
+        for sentence in re.split(r"(?<=[.!?])\s+", prose)
+        if sentence.strip()
+    ]
+    if not 2 <= len(sentences) <= 3 or any(
+        not re.search(r"[.!?]$", sentence) for sentence in sentences
+    ):
+        raise ValueError(
+            "youtubeMetadata.description must contain 2-3 complete sentences"
+        )
+
+    raw_tags = metadata["tags"]
+    if not isinstance(raw_tags, list) or not 5 <= len(raw_tags) <= 10:
+        raise ValueError("youtubeMetadata.tags must contain 5-10 search keywords")
+    tags: list[str] = []
+    seen_tags: set[str] = set()
+    for index, raw_tag in enumerate(raw_tags):
+        tag = _string(raw_tag, f"youtubeMetadata.tags[{index}]")
+        normalized = tag.casefold()
+        if normalized in seen_tags:
+            raise ValueError("youtubeMetadata.tags must not contain duplicates")
+        seen_tags.add(normalized)
+        tags.append(tag)
+
+    return {"title": title, "description": description, "tags": tags}
+
+
 def _string_list(value: object, path: str, *, allow_empty: bool) -> list[str]:
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise ValueError(f"{path} must be an array of strings")
@@ -129,6 +228,22 @@ def _is_character_pose(value: str) -> TypeGuard[CharacterPose]:
     return value in CHARACTER_POSES
 
 
+def _is_visual_character_preset(value: str) -> TypeGuard[VisualCharacterPreset]:
+    return value in VISUAL_CHARACTER_PRESETS
+
+
+def _is_handheld_prop(value: str) -> TypeGuard[HandheldProp]:
+    return value in HANDHELD_PROPS
+
+
+def _is_hero_prop_type(value: str) -> TypeGuard[HeroPropType]:
+    return value in HERO_PROP_TYPES
+
+
+def _is_country_code(value: str) -> TypeGuard[CountryCode]:
+    return value in COUNTRY_CODES
+
+
 def validate_character(value: object, path: str = "character") -> DirectorCharacter:
     character = _object(value, path)
     _exact_keys(character, {"outfit", "pose"}, set(), path)
@@ -143,6 +258,93 @@ def validate_character(value: object, path: str = "character") -> DirectorCharac
             f"{path}.pose must be one of {', '.join(sorted(CHARACTER_POSES))}"
         )
     return {"outfit": outfit, "pose": pose}
+
+
+def _hex_color(value: object, path: str) -> str:
+    color = _string(value, path)
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
+        raise ValueError(f"{path} must be a six-digit hex color")
+    return color.lower()
+
+
+def validate_visual_theme(value: object) -> VisualTheme:
+    theme = _object(value, "visual_theme")
+    _exact_keys(theme, {"palette", "character"}, set(), "visual_theme")
+
+    palette = _object(theme["palette"], "visual_theme.palette")
+    _exact_keys(
+        palette,
+        {"bg_top", "bg_bottom", "accent_hex"},
+        set(),
+        "visual_theme.palette",
+    )
+    normalized_palette: VisualThemePalette = {
+        "bg_top": _hex_color(palette["bg_top"], "visual_theme.palette.bg_top"),
+        "bg_bottom": _hex_color(
+            palette["bg_bottom"], "visual_theme.palette.bg_bottom"
+        ),
+        "accent_hex": _hex_color(
+            palette["accent_hex"], "visual_theme.palette.accent_hex"
+        ),
+    }
+
+    character = _object(theme["character"], "visual_theme.character")
+    _exact_keys(
+        character,
+        {"preset", "tie_or_accent_hex", "handheld_prop"},
+        set(),
+        "visual_theme.character",
+    )
+    preset = _string(character["preset"], "visual_theme.character.preset")
+    if not _is_visual_character_preset(preset):
+        raise ValueError(
+            "visual_theme.character.preset must be one of "
+            f"{', '.join(sorted(VISUAL_CHARACTER_PRESETS))}"
+        )
+    handheld_prop = _string(
+        character["handheld_prop"], "visual_theme.character.handheld_prop"
+    )
+    if not _is_handheld_prop(handheld_prop):
+        raise ValueError(
+            "visual_theme.character.handheld_prop must be one of "
+            f"{', '.join(sorted(HANDHELD_PROPS))}"
+        )
+    return {
+        "palette": normalized_palette,
+        "character": {
+            "preset": preset,
+            "tie_or_accent_hex": _hex_color(
+                character["tie_or_accent_hex"],
+                "visual_theme.character.tie_or_accent_hex",
+            ),
+            "handheld_prop": handheld_prop,
+        },
+    }
+
+
+def _validate_hero_prop(value: object, path: str) -> HeroProp:
+    hero_prop = _object(value, path)
+    _exact_keys(hero_prop, {"type", "label"}, {"country_code"}, path)
+    prop_type = _string(hero_prop["type"], f"{path}.type")
+    if not _is_hero_prop_type(prop_type):
+        raise ValueError(
+            f"{path}.type must be one of {', '.join(sorted(HERO_PROP_TYPES))}"
+        )
+    label = _string(hero_prop["label"], f"{path}.label")
+    if len(label) > 24:
+        raise ValueError(f"{path}.label must be at most 24 characters")
+
+    result: HeroProp = {"type": prop_type, "label": label}
+    if "country_code" in hero_prop:
+        country_code = _string(hero_prop["country_code"], f"{path}.country_code")
+        if not _is_country_code(country_code):
+            raise ValueError(
+                f"{path}.country_code must be one of {', '.join(sorted(COUNTRY_CODES))}"
+            )
+        if prop_type != "flag":
+            raise ValueError(f"{path}.country_code is only valid for a flag prop")
+        result["country_code"] = country_code
+    return result
 
 
 def is_specific_page_url(value: str) -> bool:
@@ -299,6 +501,8 @@ def _validate_scene_metadata(
     value: object,
     facts: list[ScriptFact],
     narration: list[NarrationSentence],
+    *,
+    require_hero_props: bool = False,
 ) -> list[DirectorScene]:
     if not isinstance(value, list) or len(value) != EXPECTED_SCENE_COUNT:
         raise ValueError(
@@ -314,15 +518,20 @@ def _validate_scene_metadata(
     }
     allowed = {
         "label", "headline", "sceneType", "factIds", "highlightWords",
-        "metric", "year", "date",
+        "metric", "year", "date", "hero_prop",
     }
     scenes: list[DirectorScene] = []
     for index, raw_scene in enumerate(value):
         path = f"sceneMetadata[{index}]"
         scene = _object(raw_scene, path)
+        required_fields = {
+            "label", "headline", "sceneType", "factIds", "highlightWords",
+        }
+        if require_hero_props:
+            required_fields.add("hero_prop")
         _exact_keys(
             scene,
-            {"label", "headline", "sceneType", "factIds", "highlightWords"},
+            required_fields,
             allowed,
             path,
         )
@@ -355,6 +564,10 @@ def _validate_scene_metadata(
             "factIds": fact_ids,
             "highlightWords": highlight_words,
         }
+        if "hero_prop" in scene:
+            normalized_scene["hero_prop"] = _validate_hero_prop(
+                scene["hero_prop"], f"{path}.hero_prop"
+            )
         metric = scene.get("metric")
         if metric is not None:
             metric_text = _string(metric, f"{path}.metric")
@@ -397,14 +610,26 @@ def _validate_scene_metadata(
     return scenes
 
 
-def validate_script_document(value: object) -> ScriptDocument:
+def validate_script_document(
+    value: object,
+    *,
+    require_visual_theme: bool = False,
+    require_hero_props: bool = False,
+) -> ScriptDocument:
     document = _object(value, "script")
+    metadata_keys = {"title", "description", "tags", "visual_theme"}
     _exact_keys(
         document,
         {"topic", "character", "facts", "narration", "sceneMetadata"},
-        set(),
+        metadata_keys,
         "script",
     )
+    present_metadata_keys = metadata_keys & document.keys()
+    packaging_keys = {"title", "description", "tags"}
+    if present_metadata_keys & packaging_keys and not packaging_keys <= present_metadata_keys:
+        raise ValueError("script must include title, description, and tags together")
+    if require_visual_theme and "visual_theme" not in present_metadata_keys:
+        raise ValueError("script is missing required visual_theme")
 
     topic_data = _object(document["topic"], "topic")
     _exact_keys(topic_data, {"title", "hook"}, set(), "topic")
@@ -415,18 +640,35 @@ def validate_script_document(value: object) -> ScriptDocument:
     character = validate_character(document["character"])
     facts = validate_facts(document["facts"])
     narration = validate_narration(document["narration"], facts, topic["hook"])
-    scenes = _validate_scene_metadata(document["sceneMetadata"], facts, narration)
-    return {
+    scenes = _validate_scene_metadata(
+        document["sceneMetadata"],
+        facts,
+        narration,
+        require_hero_props=require_hero_props,
+    )
+    validated: ScriptDocument = {
         "topic": topic,
         "character": character,
         "facts": facts,
         "narration": narration,
         "sceneMetadata": scenes,
     }
+    if present_metadata_keys:
+        if "visual_theme" in present_metadata_keys:
+            validated["visual_theme"] = validate_visual_theme(document["visual_theme"])
+    if present_metadata_keys & packaging_keys:
+        validated.update(
+            validate_youtube_metadata(
+                {key: document[key] for key in packaging_keys}
+            )
+        )
+    return validated
 
 
 def renderer_scene_metadata(scenes: list[DirectorScene]) -> list[dict[str, object]]:
-    renderer_fields = {"label", "headline", "sceneType", "metric", "year", "date"}
+    renderer_fields = {
+        "label", "headline", "sceneType", "metric", "year", "date", "hero_prop",
+    }
     return [
         {key: value for key, value in scene.items() if key in renderer_fields}
         for scene in scenes
