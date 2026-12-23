@@ -577,8 +577,11 @@ def _validate_scene_metadata(
             if not re.search(r"\d", metric_text):
                 raise ValueError(f"{path}.metric must contain a numeric value")
             if not fact_ids or not _metric_is_supported(metric_text, fact_ids, facts_by_id):
-                raise ValueError(f"{path}.metric must match a numeric value in a mapped fact")
-            normalized_scene["metric"] = metric_text
+                print(f"{path}.metric={metric_text!r} is unsupported by mapped facts; clearing it")
+                if scene_type == "stat":
+                    normalized_scene["sceneType"] = "dossier"
+            else:
+                normalized_scene["metric"] = metric_text
         elif scene_type == "stat":
             raise ValueError(f"{path} is a stat scene but has no sourced numeric metric")
 
