@@ -7,6 +7,7 @@ Input JSON shape:
   "audio": {"voiceover": "temp/voice.mp3", "durationSeconds": 50,
             "bgm": "assets/bgm/music.mp3", "bgmVolumeDb": -22},
   "facts": [{"claim": "...", "sourceUrl": "https://...", "verified": true}],
+  "character": {"outfit": "history_coat", "pose": "analytical"},
   "scenes": [{"id": 1, "durationFrames": 1500, "layout": "three_hero",
               "visual": {"type": "color", "ref": "#0B0B0F"}}],
   "captions": [{"word": "...", "startFrame": 0, "endFrame": 20,
@@ -68,7 +69,9 @@ def duration_to_frames(duration_seconds: object) -> int:
 def build_timeline(inputs: object) -> dict[str, object]:
     """Build the schema-shaped timeline, calculating duration and scene starts."""
     data = _object(inputs, "input")
-    expected_keys = {"meta", "audio", "facts", "scenes", "captions", "disclosure"}
+    expected_keys = {
+        "meta", "audio", "facts", "character", "scenes", "captions", "disclosure"
+    }
     extra_keys = data.keys() - expected_keys
     if extra_keys:
         raise ValueError(f"input has unsupported top-level fields: {', '.join(sorted(extra_keys))}")
@@ -91,6 +94,7 @@ def build_timeline(inputs: object) -> dict[str, object]:
     timeline_meta["durationFrames"] = duration_frames
 
     timeline_audio = {key: value for key, value in audio.items() if key != "durationSeconds"}
+    character = dict(_object(_required(data, "character", "input"), "character"))
     scenes_input = _array(_required(data, "scenes", "input"), "scenes")
     scenes: list[dict[str, object]] = []
     cursor = 0
@@ -123,6 +127,7 @@ def build_timeline(inputs: object) -> dict[str, object]:
         "meta": timeline_meta,
         "audio": timeline_audio,
         "facts": _array(_required(data, "facts", "input"), "facts"),
+        "character": character,
         "scenes": scenes,
         "captions": _array(_required(data, "captions", "input"), "captions"),
         "disclosure": _object(_required(data, "disclosure", "input"), "disclosure"),
@@ -144,6 +149,7 @@ def sample_inputs() -> dict[str, object]:
         "meta": sample_meta,
         "audio": audio_input,
         "facts": _required(sample_data, "facts", "sample"),
+        "character": _required(sample_data, "character", "sample"),
         "scenes": _required(sample_data, "scenes", "sample"),
         "captions": _required(sample_data, "captions", "sample"),
         "disclosure": _required(sample_data, "disclosure", "sample"),

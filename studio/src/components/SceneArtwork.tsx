@@ -1,5 +1,5 @@
 import React from "react";
-import { DossierCardScene } from "./DossierCardScene";
+import { EditorialScene } from "./EditorialScene";
 import { RouteDiagramScene } from "./RouteDiagramScene";
 import { StatHighlightScene } from "./StatHighlightScene";
 import { TimelineArcScene } from "./TimelineArcScene";
@@ -22,5 +22,5 @@ export const SceneArtwork: React.FC<SceneGraphicProps> = (props) => {
   if (metadata.sceneType === "route") {
     return <RouteDiagramScene {...props} />;
   }
-  return <DossierCardScene {...props} />;
+  return <EditorialScene {...props} />;
 };

@@ -37,6 +37,18 @@ export interface Scene {
   sfx?: { file: string; frame: number; volumeDb?: number }[];
 }
 
+export type NarratorOutfit =
+  | "finance_suit"
+  | "tech_turtleneck"
+  | "history_coat"
+  | "editorial_casual";
+export type NarratorPose = "explaining" | "serious" | "analytical";
+
+export interface NarratorCharacter {
+  outfit: NarratorOutfit;
+  pose: NarratorPose;
+}
+
 // Studio-only scene data; this does not extend timeline.schema.json.
 export interface SceneStage {
   environment: string;
@@ -58,6 +70,7 @@ export interface Timeline {
   };
   audio: { voiceover: string; bgm?: string; bgmVolumeDb?: number };
   facts: { claim: string; sourceUrl: string; verified: boolean }[];
+  character: NarratorCharacter;
   scenes: Scene[];
   captions: Caption[];
   disclosure: { syntheticMedia: boolean };

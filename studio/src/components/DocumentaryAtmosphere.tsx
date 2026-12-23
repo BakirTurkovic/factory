@@ -1,63 +1,61 @@
 import React from "react";
+import type { SceneTheme } from "./sceneTheme";
 
-export const DocumentaryAtmosphere: React.FC<{ frame: number; energy: number }> = ({
+interface DocumentaryAtmosphereProps {
+  frame: number;
+  energy: number;
+  theme: SceneTheme;
+}
+
+export const DocumentaryAtmosphere: React.FC<DocumentaryAtmosphereProps> = ({
   frame,
   energy,
-}) => (
-  <>
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        background:
-          "radial-gradient(ellipse at 50% 34%, rgba(52,48,41,0.42), transparent 58%), " +
-          "linear-gradient(180deg, #0b0d10 0%, #111214 58%, #0b0d10 100%)",
-      }}
-    />
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        background:
-          "radial-gradient(ellipse at 50% 52%, transparent 36%, rgba(0,0,0,0.58) 100%)",
-        pointerEvents: "none",
-      }}
-    />
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        backgroundImage:
-          "linear-gradient(rgba(232,228,220,0.025) 1px, transparent 1px), " +
-          "linear-gradient(90deg, rgba(232,228,220,0.025) 1px, transparent 1px)",
-        backgroundSize: "120px 120px",
-        maskImage:
-          "linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)",
-        pointerEvents: "none",
-      }}
-    />
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        background:
-          `radial-gradient(ellipse at 50% 45%, rgba(217,119,6,${0.018 + energy * 0.055}), transparent 58%)`,
-        pointerEvents: "none",
-      }}
-    />
-    <div
-      style={{
-        position: "absolute",
-        inset: 0,
-        opacity: 0.32,
-        mixBlendMode: "soft-light",
-        backgroundImage:
-          "radial-gradient(rgba(232,228,220,0.12) 0.45px, transparent 0.8px), " +
-          "radial-gradient(rgba(0,0,0,0.14) 0.55px, transparent 0.9px)",
-        backgroundSize: "4px 4px, 5px 5px",
-        backgroundPosition: `${frame % 4}px ${frame % 5}px, ${frame % 3}px ${frame % 4}px`,
-        pointerEvents: "none",
-      }}
-    />
-  </>
-);
+  theme,
+}) => {
+  const driftX = Math.sin(frame / 145) * 5;
+  const driftY = Math.cos(frame / 190) * 7;
+  const glowX = 38 + Math.sin(frame / 165) * 13;
+  const glowY = 34 + Math.cos(frame / 205) * 9;
+  const pulse = 0.3 + energy * 0.3;
+
+  return (
+    <>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: `linear-gradient(155deg, ${theme.background} 0%, #111b35 54%, #0a1120 100%)`,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: "-8%",
+          background: `radial-gradient(ellipse at ${glowX}% ${glowY}%, ${theme.glow}77 0%, transparent 52%), radial-gradient(ellipse at 86% 74%, ${theme.accent}25 0%, transparent 40%)`,
+          transform: `translate3d(${driftX}px, ${driftY}px, 0) scale(${1.03 + pulse * 0.025})`,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: "-18%",
+          right: "-18%",
+          bottom: "8%",
+          height: "40%",
+          background: `radial-gradient(ellipse at 50% 100%, ${theme.secondary}22 0%, transparent 67%)`,
+          transform: `translate3d(${Math.sin(frame / 117) * 9}px, 0, 0)`,
+          pointerEvents: "none",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "linear-gradient(180deg, rgba(5,9,20,0.12) 0%, transparent 26%, transparent 74%, rgba(5,9,20,0.3) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+    </>
+  );
+};

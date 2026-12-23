@@ -2,7 +2,8 @@
 
 Run from the repository root:
     python pipeline/1_generate_script.py
-    python pipeline/1_generate_script.py --topic-hint "The Suez Canal"
+    python pipeline/1_generate_script.py --topic "The 1971 Nixon Shock"
+    python pipeline/1_generate_script.py --auto-wiki
 
 The validated result is written to temp/script.json for run_mvp.py.
 """
@@ -13,8 +14,11 @@ import json
 import os
 import re
 import sys
+import tempfile
+from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable, Literal, TypedDict
+from urllib.request import Request, urlopen
 
 if TYPE_CHECKING:
     from google.genai import Client
@@ -43,8 +47,16 @@ else:
 ROOT = Path(__file__).resolve().parent.parent
 STYLE_GUIDE_PATH = ROOT / "config" / "style_guide.md"
 USED_TOPICS_PATH = ROOT / "config" / "used_topics.json"
+TOPIC_QUEUE_PATH = Path(__file__).with_name("topics.json")
 DEFAULT_OUTPUT_PATH = ROOT / "temp" / "script.json"
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+WIKIPEDIA_ON_THIS_DAY_URL = "https://en.wikipedia.org/api/rest_v1/feed/onthisday/events"
+
+
+class TopicQueueEntry(TypedDict):
+    topic: str
+    status: Literal["pending", "used"]
+    used_at: str | None
 
 
 class GeminiRequestError(RuntimeError):
@@ -53,6 +65,191 @@ class GeminiRequestError(RuntimeError):
 
 def _normalized_topic(value: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", value.casefold()).strip()
+
+
+def _read_topic_queue(path: Path = TOPIC_QUEUE_PATH) -> list[TopicQueueEntry]:
+    value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, list):
+        raise ValueError(f"{path} must contain a JSON array of topic objects")
+
+    entries: list[TopicQueueEntry] = []
+    seen_topics: set[str] = set()
+    for index, raw_entry in enumerate(value):
+        if not isinstance(raw_entry, dict) or set(raw_entry) != {
+            "topic",
+            "status",
+            "used_at",
+        }:
+            raise ValueError(
+                f"{path}[{index}] must contain exactly topic, status, and used_at"
+            )
+        topic = _required_text(raw_entry["topic"], f"{path}[{index}].topic")
+        normalized = _normalized_topic(topic)
+        if not normalized:
+            raise ValueError(f"{path}[{index}].topic must contain letters or numbers")
+        status = raw_entry["status"]
+        used_at = raw_entry["used_at"]
+        if not isinstance(status, str) or status not in {"pending", "used"}:
+            raise ValueError(f"{path}[{index}].status must be pending or used")
+        if status == "pending" and used_at is not None:
+            raise ValueError(f"{path}[{index}].used_at must be null for pending topics")
+        if status == "used":
+            if not isinstance(used_at, str) or not used_at.strip():
+                raise ValueError(f"{path}[{index}].used_at is required for used topics")
+            try:
+                parsed_timestamp = datetime.fromisoformat(used_at.replace("Z", "+00:00"))
+            except ValueError as error:
+                raise ValueError(
+                    f"{path}[{index}].used_at must be an ISO 8601 timestamp"
+                ) from error
+            if parsed_timestamp.tzinfo is None:
+                raise ValueError(f"{path}[{index}].used_at must include a timezone")
+
+        if normalized in seen_topics:
+            raise ValueError(f"{path} contains duplicate topic: {topic}")
+        seen_topics.add(normalized)
+        entries.append(
+            {
+                "topic": topic,
+                "status": status,
+                "used_at": used_at,
+            }
+        )
+    return entries
+
+
+def _next_pending_topic(
+    topics: list[TopicQueueEntry],
+    used_topics: list[str] | None = None,
+) -> str | None:
+    used = {_normalized_topic(topic) for topic in used_topics or []}
+    for entry in topics:
+        if entry["status"] == "pending" and _normalized_topic(entry["topic"]) not in used:
+            return entry["topic"]
+    return None
+
+
+def _fetch_on_this_day_topic(
+    used_topics: list[str],
+    *,
+    today: date | None = None,
+) -> str:
+    current_date = today or date.today()
+    url = (
+        f"{WIKIPEDIA_ON_THIS_DAY_URL}/"
+        f"{current_date.month:02d}/{current_date.day:02d}"
+    )
+    request = Request(
+        url,
+        headers={"User-Agent": "ReelsFactory/1.0 (documentary topic selection)"},
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            payload = json.load(response)
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"could not fetch Wikipedia On This Day events: {error}") from error
+
+    if not isinstance(payload, dict) or not isinstance(payload.get("events"), list):
+        raise ValueError("Wikipedia On This Day response did not contain an events array")
+
+    used = {_normalized_topic(topic) for topic in used_topics}
+    for event in payload["events"]:
+        if not isinstance(event, dict):
+            continue
+        text = event.get("text")
+        year = event.get("year")
+        if not isinstance(text, str) or not text.strip():
+            continue
+        topic = f"{year}: {text.strip()}" if isinstance(year, int) else text.strip()
+        if _normalized_topic(topic) not in used:
+            return topic
+    raise ValueError("Wikipedia On This Day returned no unused historical events")
+
+
+def _choose_topic(
+    topic_override: str | None,
+    auto_wiki: bool,
+    topics: list[TopicQueueEntry],
+    used_topics: list[str],
+    wiki_topic_fetcher: Callable[[list[str]], str] = _fetch_on_this_day_topic,
+) -> str:
+    used = {_normalized_topic(topic) for topic in used_topics}
+    if topic_override is not None:
+        topic = topic_override.strip()
+        normalized_topic = _normalized_topic(topic)
+        if not normalized_topic:
+            raise ValueError("--topic must not be empty")
+        if normalized_topic in used:
+            raise ValueError(f"topic has already been used: {topic}")
+        return topic
+    if not auto_wiki:
+        pending_topic = _next_pending_topic(topics, used_topics)
+        if pending_topic is not None:
+            return pending_topic
+    return wiki_topic_fetcher(used_topics)
+
+
+def _write_json_atomic(path: Path, value: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=path.parent,
+            prefix=f".{path.name}.",
+            suffix=".tmp",
+            delete=False,
+        ) as stream:
+            temporary_path = Path(stream.name)
+            json.dump(value, stream, indent=2, ensure_ascii=False, allow_nan=False)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+def _mark_topic_used(
+    topic: str,
+    path: Path = TOPIC_QUEUE_PATH,
+    *,
+    used_at: str | None = None,
+) -> None:
+    topics = _read_topic_queue(path)
+    normalized_topic = _normalized_topic(topic)
+    for entry in topics:
+        if _normalized_topic(entry["topic"]) == normalized_topic:
+            if entry["status"] == "used":
+                raise ValueError(f"topic has already been marked used: {topic}")
+            entry["status"] = "used"
+            entry["used_at"] = used_at or datetime.now(timezone.utc).isoformat(
+                timespec="seconds"
+            )
+            _write_json_atomic(path, topics)
+            return
+
+    topics.append(
+        {
+            "topic": topic,
+            "status": "used",
+            "used_at": used_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+    )
+    _write_json_atomic(path, topics)
+
+
+def _save_script_and_mark_topic(
+    destination: Path,
+    script: ScriptDocument,
+    topic: str,
+    *,
+    topics_path: Path = TOPIC_QUEUE_PATH,
+) -> None:
+    _write_json_atomic(destination, script)
+    _mark_topic_used(topic, topics_path)
 
 
 def _read_used_topics(path: Path = USED_TOPICS_PATH) -> list[str]:
@@ -119,6 +316,12 @@ def _required_text(value: object, path: str) -> str:
 
 
 def _strategist_prompt(style_guide: str, used_topics: list[str], topic_hint: str | None) -> str:
+    topic_instruction = (
+        "Required topic (use this exact subject): "
+        f"{json.dumps(topic_hint, ensure_ascii=False)}"
+        if topic_hint
+        else "No required topic; choose a fresh documentary subject."
+    )
     return f"""You are the Strategist for a short-form documentary channel about history,
 geopolitics, and strategic business stories.
 
@@ -128,12 +331,13 @@ Follow this style guide:
 Previously used topics (avoid exact or near-duplicate subjects):
 {json.dumps(used_topics, ensure_ascii=False)}
 
-Topic hint: {topic_hint or "Choose a compelling, well-documented story."}
+{topic_instruction}
 
 Return only a JSON object with exactly these string keys:
-{{"title": "concise documentary topic title", "hook": "one factual opening sentence"}}
-Choose a topic that can be supported by specific source pages. The hook must be a
-verifiable proposition, not an unsourced statistic or a vague question."""
+{{"title": "the required topic as the title when one is supplied", "hook": "one factual opening sentence"}}
+When a required topic is supplied, do not substitute another subject. Otherwise,
+choose a compelling, fresh topic that can be supported by specific source pages.
+The hook must be a verifiable proposition, not an unsourced statistic or a vague question."""
 
 
 def _fact_checker_prompt(topic: ScriptTopic) -> str:
@@ -171,12 +375,22 @@ def _director_prompt(
     facts: list[ScriptFact],
     narration: list[NarrationSentence],
 ) -> str:
-    return f"""You are the Director. Create exactly 10 curated visual beats for this narration.
+    return f"""You are the Director. Create the narrator's appearance and exactly 10
+curated visual beats for this narration.
 Topic: {json.dumps(topic, ensure_ascii=False)}
 Verified facts: {json.dumps(facts, ensure_ascii=False)}
 Narration: {json.dumps(narration, ensure_ascii=False)}
 
-Return only JSON with exactly one key, "sceneMetadata", containing exactly 10 objects.
+Return only JSON with exactly these keys: "character" and "sceneMetadata".
+"character" must be an object with exactly:
+- "outfit": finance_suit | tech_turtleneck | history_coat | editorial_casual
+- "pose": explaining | serious | analytical
+Choose the outfit from the topic: use finance_suit for economics, politics, or
+business; tech_turtleneck for AI, science, or startups; history_coat for history
+or geopolitics; editorial_casual for general topics. When a topic spans categories,
+choose the dominant story angle. Choose explaining for clear instruction, serious
+for grave or high-stakes stories, and analytical for strategy, evidence, or data.
+"sceneMetadata" contains exactly 10 objects.
 Every object must include:
 - "label": an intentional 2-5 word archival tag
 - "headline": an intentional 2-5 word phrase, never copied narration fragments
@@ -186,9 +400,12 @@ Every object must include:
 
 Optional fields: "metric" (only a real numeric value stated in one of factIds),
 "year" (only when supported by a mapped fact), and "date" (only when supported by a
-mapped fact). A stat scene must include a numeric metric. Include the exact numeric
-value in metric and in its supporting fact claim. Never use placeholders or transcript
-fragments as labels/headlines. Do not add any other keys."""
+mapped fact). For metric, copy the numeric value from a claim listed in factIds;
+every digit sequence in metric must also occur in that supporting claim (commas may
+differ). Do not calculate, convert, round, combine, or infer metrics. Use a non-stat
+scene if no supported metric can be copied exactly. A stat scene must include a
+numeric metric. Never use placeholders or transcript fragments as labels/headlines.
+Do not add any other keys."""
 
 
 def generate_script(
@@ -208,8 +425,9 @@ def generate_script(
         "Strategist",
         {"title", "hook"},
     )
+    generated_title = _required_text(strategist_response["title"], "Strategist.title")
     topic: ScriptTopic = {
-        "title": _required_text(strategist_response["title"], "Strategist.title"),
+        "title": topic_hint.strip() if topic_hint else generated_title,
         "hook": _required_text(strategist_response["hook"], "Strategist.hook"),
     }
     if _normalized_topic(topic["title"]) in {
@@ -231,31 +449,58 @@ def generate_script(
     )
     narration = validate_narration(writer_response["narration"], facts, topic["hook"])
 
-    director_response = _response_object(
-        _generate_json(
-            client,
-            model,
-            "Director",
-            _director_prompt(topic, facts, narration),
-        ),
-        "Director",
-        {"sceneMetadata"},
-    )
-    return validate_script_document(
-        {
-            "topic": topic,
-            "facts": facts,
-            "narration": narration,
-            "sceneMetadata": director_response["sceneMetadata"],
-        }
-    )
+    director_prompt = _director_prompt(topic, facts, narration)
+    previous_error: ValueError | None = None
+    for attempt in range(2):
+        prompt = director_prompt
+        if previous_error is not None:
+            prompt = (
+                f"{director_prompt}\n\nYour previous Director response failed strict "
+                f"validation: {previous_error}\nCorrect the issue, recheck every "
+                "factIds mapping and optional metric/date/year against the supplied "
+                "facts, and return only the required JSON object."
+            )
+        try:
+            director_response = _response_object(
+                _generate_json(client, model, "Director", prompt),
+                "Director",
+                {"character", "sceneMetadata"},
+            )
+            return validate_script_document(
+                {
+                    "topic": topic,
+                    "character": director_response["character"],
+                    "facts": facts,
+                    "narration": narration,
+                    "sceneMetadata": director_response["sceneMetadata"],
+                }
+            )
+        except ValueError as error:
+            if previous_error is not None:
+                raise ValueError(
+                    f"Director response failed validation after one correction: {error}"
+                ) from error
+            previous_error = error
+
+    raise RuntimeError("unreachable Director validation state")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="Generate and validate a sourced documentary script with Gemini."
     )
-    parser.add_argument("--topic-hint", help="optional subject for the Strategist")
+    topic_options = parser.add_mutually_exclusive_group()
+    topic_options.add_argument(
+        "--topic",
+        "--topic-hint",
+        dest="topic",
+        help="use this exact subject instead of selecting from the topic queue",
+    )
+    topic_options.add_argument(
+        "--auto-wiki",
+        action="store_true",
+        help="select an unused event from Wikipedia On This Day",
+    )
     parser.add_argument("--model", default=DEFAULT_MODEL, help=f"Gemini model (default: {DEFAULT_MODEL})")
     parser.add_argument(
         "--output",
@@ -267,7 +512,12 @@ def main() -> int:
 
     try:
         style_guide = STYLE_GUIDE_PATH.read_text(encoding="utf-8")
+        topics = _read_topic_queue()
         used_topics = _read_used_topics()
+        used_topics.extend(
+            entry["topic"] for entry in topics if entry["status"] == "used"
+        )
+        topic = _choose_topic(args.topic, args.auto_wiki, topics, used_topics)
         from google import genai
 
         client = genai.Client(api_key=_load_api_key())
@@ -276,14 +526,10 @@ def main() -> int:
             args.model,
             style_guide,
             used_topics,
-            args.topic_hint,
+            topic,
         )
         destination = args.output.resolve()
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_text(
-            json.dumps(script, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
-            encoding="utf-8",
-        )
+        _save_script_and_mark_topic(destination, script, topic)
         print(
             f"PASS: wrote {destination} "
             f"({len(script['facts'])} facts, {len(script['narration'])} sentences, "

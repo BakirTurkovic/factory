@@ -36,6 +36,7 @@ TARGET_LOUDNESS_LUFS = -14.0
 LOUDNESS_TOLERANCE_LU = 1.0
 MAX_TRUE_PEAK_DBTP = -1.5
 LOUDNORM_FILTER = "loudnorm=I=-14:TP=-1.5:LRA=11"
+NORMALIZATION_FILTER = "loudnorm=I=-14:TP=-2:LRA=11"
 
 
 class QACheckError(ValueError):
@@ -295,7 +296,7 @@ def normalize_audio(video_path: Path, destination: Path, ffmpeg_bin: str = "ffmp
             "-c:v",
             "copy",
             "-af",
-            LOUDNORM_FILTER,
+            NORMALIZATION_FILTER,
             "-c:a",
             "aac",
             "-b:a",

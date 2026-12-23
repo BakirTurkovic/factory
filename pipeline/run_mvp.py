@@ -31,16 +31,20 @@ if __package__:
         write_and_validate,
     )
     from .script_contract import (
+        DirectorCharacter,
         default_scene_metadata,
         renderer_scene_metadata,
+        validate_character,
         validate_script_document,
     )
 else:
     from audio_pipeline import DEFAULT_RATE, DEFAULT_VOICE, FPS, align_words, extract_audio_energy, generate_tts
     from build_timeline import ROOT, duration_to_frames, sample_inputs, write_and_validate
     from script_contract import (
+        DirectorCharacter,
         default_scene_metadata,
         renderer_scene_metadata,
+        validate_character,
         validate_script_document,
     )
 
@@ -48,6 +52,7 @@ VOICE_PATH = ROOT / "temp" / "voice.mp3"
 PUBLIC_AUDIO_PATH = ROOT / "studio" / "public" / "narration.mp3"
 TIMELINE_PATH = ROOT / "temp" / "timeline.json"
 REMOTION_PROPS_PATH = ROOT / "temp" / "remotion_props.json"
+CHARACTER_ASSET_DIR = ROOT / "studio" / "public" / "character"
 ACCENT_COLOR = "#D97706"
 BREATHING_ROOM_SECONDS = 0.5
 LAYOUTS = ("three_hero", "split_info", "big_number")
@@ -59,23 +64,35 @@ def _write_remotion_props(
     audio_energy: list[float],
     audio_available: bool,
     scene_metadata: list[dict[str, object]],
+    character_asset: str | None = None,
 ) -> None:
     timeline = json.loads(TIMELINE_PATH.read_text(encoding="utf-8"))
+    props: dict[str, object] = {
+        "timeline": timeline,
+        "audioEnergy": audio_energy,
+        "audioAvailable": audio_available,
+        "sceneMetadata": scene_metadata,
+    }
+    if character_asset is not None:
+        props["characterAsset"] = character_asset
     REMOTION_PROPS_PATH.write_text(
-        json.dumps(
-            {
-                "timeline": timeline,
-                "audioEnergy": audio_energy,
-                "audioAvailable": audio_available,
-                "sceneMetadata": scene_metadata,
-            },
-            indent=2,
-            ensure_ascii=False,
-            allow_nan=False,
-        )
-        + "\n",
+        json.dumps(props, indent=2, ensure_ascii=False, allow_nan=False) + "\n",
         encoding="utf-8",
     )
+
+
+def _character_asset_path(
+    character: DirectorCharacter,
+    asset_directory: Path = CHARACTER_ASSET_DIR,
+) -> str | None:
+    candidates = (
+        f"{character['outfit']}_{character['pose']}.png",
+        f"{character['outfit']}.png",
+    )
+    for filename in candidates:
+        if (asset_directory / filename).is_file():
+            return f"character/{filename}"
+    return None
 
 
 def _scene_segments(duration_frames: int, scene_count: int | None = None) -> list[dict[str, object]]:
@@ -140,6 +157,9 @@ def main() -> int:
                     [],
                     audio_available=False,
                     scene_metadata=default_scene_metadata(sample_scene_count),
+                    character_asset=_character_asset_path(
+                        validate_character(sample_timeline["character"])
+                    ),
                 )
             return result
 
@@ -198,6 +218,7 @@ def main() -> int:
                 "durationSeconds": timeline_duration_seconds,
             },
             "facts": facts,
+            "character": script["character"],
             "scenes": _scene_segments(duration_frames, scene_count),
             "captions": captions,
             "disclosure": {"syntheticMedia": True},
@@ -212,6 +233,7 @@ def main() -> int:
                 energy,
                 audio_available=True,
                 scene_metadata=scene_metadata,
+                character_asset=_character_asset_path(script["character"]),
             )
         return result
     except ModuleNotFoundError as error:

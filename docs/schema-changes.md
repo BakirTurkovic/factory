@@ -102,3 +102,51 @@ Approve this proposal before changing `schemas/timeline.schema.json`, timeline
 builders/validators, generated Remotion props, or Studio types/rendering. Until
 approval, this document and the catalog are proposals only; the existing
 timeline contract remains unchanged.
+
+## Approved change: topic-matched 3D narrator
+
+**Status:** Approved by owner on 2026-12-23.
+**Schema modified:** Yes.
+
+Add a required video-level `character` object to the timeline. It selects the
+animated 3D narrator's outfit and presentation pose for the whole reel:
+
+```json
+{
+  "character": {
+    "outfit": "history_coat",
+    "pose": "analytical"
+  }
+}
+```
+
+`outfit` is one of `finance_suit`, `tech_turtleneck`, `history_coat`, or
+`editorial_casual`. `pose` is one of `explaining`, `serious`, or `analytical`.
+The outfit drives the 3D narrator's jacket, shirt, and accent colors; the pose
+and active scene type guide the narrator's procedural gestures.
+
+The Director chooses the outfit and pose from the topic: finance, economics,
+politics, or business favor `finance_suit`; AI, science, or startups favor
+`tech_turtleneck`; history or geopolitics favor `history_coat`; general topics
+favor `editorial_casual`. The pose should match the narration's intent and
+tone.
+
+### Pipeline and renderer flow
+
+1. The Director returns `character` alongside `sceneMetadata`; the script
+   contract validates the exact object shape and enum values.
+2. `run_mvp.py` passes the validated character into `build_timeline.py`.
+3. The timeline stores `character` at its root and Remotion props carry that
+   timeline unchanged.
+4. Studio loads the CC0 animated character model and its idle/walk clips.
+   `AnimatedNarratorModel` applies the selected outfit colors and synchronizes
+   scene-aware gestures and transitions to Remotion frames.
+
+### Validation and compatibility
+
+- Require `character` at the timeline root.
+- Require exactly `outfit` and `pose`; reject additional properties.
+- Validate both values against the enums above.
+- Existing timeline files must gain a valid `character` object before they can
+  pass the updated schema. The sample timeline and pipeline tests must be
+  updated together.

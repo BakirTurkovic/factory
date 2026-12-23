@@ -148,11 +148,15 @@ def test_run_qa_normalizes_and_replaces_only_after_gates_pass(
     assert measured.true_peak_dbtp == -1.6
     assert video_path.read_bytes() == b"normalized"
     normalization_command = next(
-        command for command in commands if "-af" in command and qa_checks.LOUDNORM_FILTER in command
+        command
+        for command in commands
+        if "-af" in command and qa_checks.NORMALIZATION_FILTER in command
     )
     assert normalization_command[normalization_command.index("-af") + 1] == (
-        "loudnorm=I=-14:TP=-1.5:LRA=11"
+        "loudnorm=I=-14:TP=-2:LRA=11"
     )
+    assert qa_checks.LOUDNORM_FILTER == "loudnorm=I=-14:TP=-1.5:LRA=11"
+    assert qa_checks.MAX_TRUE_PEAK_DBTP == -1.5
 
 
 def test_failed_normalized_audio_preserves_original_render(

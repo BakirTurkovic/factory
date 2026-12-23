@@ -1,10 +1,25 @@
 from __future__ import annotations
 
+import json
 from copy import deepcopy
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+import sys
+from types import SimpleNamespace
 from unittest import TestCase
 
 from pipeline.audio_pipeline import is_highlight_word
 from pipeline.script_contract import renderer_scene_metadata, validate_script_document
+
+_GENERATOR_SPEC = spec_from_file_location(
+    "pipeline._script_generator",
+    Path(__file__).with_name("1_generate_script.py"),
+)
+if _GENERATOR_SPEC is None or _GENERATOR_SPEC.loader is None:
+    raise RuntimeError("could not load script generator for tests")
+_GENERATOR = module_from_spec(_GENERATOR_SPEC)
+sys.modules[_GENERATOR_SPEC.name] = _GENERATOR
+_GENERATOR_SPEC.loader.exec_module(_GENERATOR)
 
 
 def valid_script() -> dict[str, object]:
@@ -71,10 +86,26 @@ def valid_script() -> dict[str, object]:
             "title": "Napoleon's Russian Campaign",
             "hook": "In 1812, Napoleon invaded Russia with a vast army.",
         },
+        "character": {"outfit": "history_coat", "pose": "serious"},
         "facts": facts,
         "narration": narration,
         "sceneMetadata": scene_metadata,
     }
+
+
+class FakeModels:
+    def __init__(self, responses: list[object]) -> None:
+        self.responses = responses
+        self.prompts: list[str] = []
+
+    def generate_content(self, *, contents: str, **_: object) -> SimpleNamespace:
+        self.prompts.append(contents)
+        return SimpleNamespace(text=json.dumps(self.responses.pop(0)))
+
+
+class FakeClient:
+    def __init__(self, responses: list[object]) -> None:
+        self.models = FakeModels(responses)
 
 
 class ScriptContractTests(TestCase):
@@ -84,6 +115,21 @@ class ScriptContractTests(TestCase):
         self.assertEqual(len(validated["facts"]), 3)
         self.assertEqual(len(validated["sceneMetadata"]), 10)
         self.assertEqual(validated["sceneMetadata"][0]["metric"], "1812")
+        self.assertEqual(
+            validated["character"],
+            {"outfit": "history_coat", "pose": "serious"},
+        )
+
+    def test_narrator_outfit_and_pose_are_strict_enums(self) -> None:
+        for field, value, message in (
+            ("outfit", "space_suit", "character.outfit"),
+            ("pose", "waving", "character.pose"),
+        ):
+            with self.subTest(field=field):
+                script = valid_script()
+                script["character"][field] = value
+                with self.assertRaisesRegex(ValueError, message):
+                    validate_script_document(script)
 
     def test_specific_narration_without_fact_mapping_is_rejected(self) -> None:
         for sentence in (
@@ -165,3 +211,33 @@ class ScriptContractTests(TestCase):
         validate_script_document(script)
 
         self.assertEqual(script, original)
+
+    def test_invalid_director_metadata_gets_one_strict_correction_attempt(self) -> None:
+        script = valid_script()
+        invalid_scenes = deepcopy(script["sceneMetadata"])
+        invalid_scenes[0]["metric"] = "9000"
+        responses = [
+            script["topic"],
+            {"facts": script["facts"]},
+            {"narration": script["narration"]},
+            {"character": script["character"], "sceneMetadata": invalid_scenes},
+            {
+                "character": script["character"],
+                "sceneMetadata": script["sceneMetadata"],
+            },
+        ]
+        client = FakeClient(responses)
+
+        generated = _GENERATOR.generate_script(
+            client,
+            "test-model",
+            "documentary style guide",
+            [],
+        )
+
+        self.assertEqual(generated["sceneMetadata"][0]["metric"], "1812")
+        self.assertEqual(generated["character"], script["character"])
+        self.assertEqual(len(client.models.prompts), 5)
+        self.assertIn("failed strict validation", client.models.prompts[-1])
+        self.assertIn("history_coat", client.models.prompts[-2])
+        self.assertIn("editorial_casual", client.models.prompts[-2])

@@ -6,25 +6,23 @@ import type { Caption } from "../types";
 const isNumericOrYear = (word: string): boolean =>
   /^[~+-]?(?:[$€£¥])?\d[\d,.]*(?:\s?(?:%|[MBK]))?$/.test(word);
 
-export const KineticCaption: React.FC<{ captions: Caption[] }> = ({ captions }) => {
+export const KineticCaption: React.FC<{
+  captions: Caption[];
+  accentColor: string;
+}> = ({ captions, accentColor }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const active = captions.find(
+  const activeIndex = captions.findIndex(
     (caption) => frame >= caption.startFrame && frame < caption.endFrame,
   );
-  if (!active) return null;
+  if (activeIndex < 0) return null;
 
-  const pop = spring({
-    frame: frame - active.startFrame,
-    fps,
-    durationInFrames: 8,
-    config: { damping: 13, stiffness: 170, mass: 0.6 },
-  });
-  const emphasis = active.highlight || isNumericOrYear(active.word);
-  const blur = active.word.length <= 6 && active.word === active.word.toUpperCase()
-    ? interpolate(pop, [0, 1], [6, 0])
-    : 0;
-  const size = Math.min(116, 860 / Math.max(active.word.length, 1) * 1.55);
+  const groupSize = Math.min(4, captions.length);
+  const firstIndex = Math.min(
+    Math.max(0, activeIndex - 1),
+    Math.max(0, captions.length - groupSize),
+  );
+  const visible = captions.slice(firstIndex, firstIndex + groupSize);
 
   return (
     <div
@@ -42,21 +40,50 @@ export const KineticCaption: React.FC<{ captions: Caption[] }> = ({ captions }) 
     >
       <div
         style={{
-          maxWidth: 920,
-          color: emphasis ? "#d97706" : "#f5f2eb",
-          fontFamily: "Inter, Helvetica, Arial, sans-serif",
-          fontSize: size,
-          fontWeight: 850,
-          lineHeight: 1,
-          letterSpacing: -1.5,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "center",
+          columnGap: 16,
+          rowGap: 4,
+          maxWidth: 940,
           textAlign: "center",
           textTransform: "uppercase",
-          textShadow: "0 3px 20px rgba(0,0,0,0.8)",
-          filter: `blur(${blur}px)`,
-          transform: `translateY(${(1 - pop) * 12}px) scale(${0.9 + pop * 0.1})`,
+          fontFamily: "Inter, Helvetica, Arial, sans-serif",
+          fontSize: 46,
+          fontWeight: 720,
+          lineHeight: 1.05,
+          letterSpacing: 0.2,
+          textShadow: "0 2px 14px rgba(0,0,0,0.88)",
         }}
       >
-        {active.word}
+        {visible.map((caption, index) => {
+          const captionIndex = firstIndex + index;
+          const isActive = captionIndex === activeIndex;
+          const pop = spring({
+            frame: Math.max(0, frame - caption.startFrame),
+            fps,
+            durationInFrames: 7,
+            config: { damping: 16, stiffness: 170, mass: 0.55 },
+          });
+          const emphasis = caption.highlight || isNumericOrYear(caption.word);
+
+          return (
+            <span
+              key={`${caption.startFrame}-${caption.word}`}
+              style={{
+                color: isActive ? accentColor : "#f3f8ff",
+                opacity: isActive ? 1 : emphasis ? 0.82 : 0.68,
+                transform: `translateY(${isActive ? (1 - pop) * 5 : 0}px) scale(${isActive ? 0.98 + pop * 0.02 : 1})`,
+                textShadow: isActive
+                  ? `0 0 18px ${accentColor}66, 0 2px 14px rgba(0,0,0,0.82)`
+                  : "0 2px 14px rgba(0,0,0,0.88)",
+              }}
+            >
+              {caption.word}
+            </span>
+          );
+        })}
       </div>
     </div>
   );
