@@ -1,0 +1,70 @@
+name: Daily YouTube Short
+
+on:
+  schedule:
+    - cron: '0 18 * * *'
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: task/render-qa-gates
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install system dependencies (FFmpeg)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r pipeline/requirements.txt
+
+      - name: Install Studio (Remotion) dependencies
+        working-directory: studio
+        run: npm ci
+
+      - name: Write secrets to files
+        env:
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+        run: |
+          echo "$YOUTUBE_CLIENT_SECRET" > client_secret.json
+          echo "$YOUTUBE_TOKEN" > token.json
+
+      - name: Run daily pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_PRIVACY: public
+        run: |
+          python pipeline/run_daily.py
+
+      - name: Commit upload state (prevents duplicate at 21:00)
+        run: |
+          if [ -f temp/last_upload.json ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add -f temp/last_upload.json
+            git diff --staged --quiet || git commit -m "chore: record daily upload state"
+            git push
+          fi
