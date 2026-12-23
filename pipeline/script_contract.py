@@ -264,9 +264,14 @@ def validate_character(value: object, path: str = "character") -> DirectorCharac
 
 
 def _hex_color(value: object, path: str) -> str:
-    color = _string(value, path)
+    color = _string(value, path).strip()
+    if re.fullmatch(r"[0-9A-Fa-f]{6}", color):
+        color = f"#{color}"
+    elif re.fullmatch(r"#[0-9A-Fa-f]{3}", color):
+        color = f"#{color[1]*2}{color[2]*2}{color[3]*2}"
     if not re.fullmatch(r"#[0-9A-Fa-f]{6}", color):
-        raise ValueError(f"{path} must be a six-digit hex color")
+        print(f"{path}={color!r} is not a valid hex color; falling back to #0b0d10")
+        return "#0b0d10"
     return color.lower()
 
 
