@@ -9,6 +9,18 @@ export interface Caption {
   highlight: boolean;
 }
 
+// Additional render props; these fields are not part of the timeline contract.
+export type DocumentarySceneType = "dossier" | "timeline" | "stat" | "route" | "quote";
+
+export interface DocumentarySceneMetadata {
+  label: string;
+  headline: string;
+  sceneType: DocumentarySceneType;
+  metric?: string;
+  year?: number | string;
+  date?: string;
+}
+
 export interface Scene {
   id: number;
   startFrame: number;

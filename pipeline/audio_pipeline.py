@@ -19,7 +19,8 @@ if TYPE_CHECKING:
     import numpy as np
 
 FPS = 30
-DEFAULT_VOICE = "en-US-ChristopherNeural"
+DEFAULT_VOICE = "en-US-AndrewMultilingualNeural"
+DEFAULT_RATE = "+4%"
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_OUTPUT_PATH = ROOT / "temp" / "test_voice.mp3"
 ENERGY_OUTPUT_PATH = ROOT / "temp" / "audio_energy.json"
@@ -63,28 +64,29 @@ def _decode_audio(audio_path: str, sample_rate: int) -> np.ndarray:
     return samples
 
 
-async def _save_tts(text: str, output_path: Path, voice: str) -> None:
+async def _save_tts(text: str, output_path: Path, voice: str, rate: str) -> None:
     import edge_tts
 
-    await edge_tts.Communicate(text=text, voice=voice).save(str(output_path))
+    await edge_tts.Communicate(text=text, voice=voice, rate=rate).save(str(output_path))
 
 
 def generate_tts(
     text: str,
     output_path: str,
     voice: str = DEFAULT_VOICE,
+    rate: str = DEFAULT_RATE,
 ) -> float:
     """Synthesize English narration as MP3 and return its duration in seconds."""
     if not text.strip():
         raise ValueError("text must not be empty")
-    if not voice.strip():
-        raise ValueError("voice must not be empty")
+    if not voice.strip() or not rate.strip():
+        raise ValueError("voice and rate must not be empty")
 
     from mutagen.mp3 import MP3
 
     destination = Path(output_path)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    asyncio.run(_save_tts(text, destination, voice))
+    asyncio.run(_save_tts(text, destination, voice, rate))
 
     duration = float(MP3(destination).info.length)
     if not math.isfinite(duration) or duration <= 0:
@@ -182,10 +184,11 @@ def main() -> int:
         help=f"MP3 output path (default: {DEFAULT_OUTPUT_PATH})",
     )
     parser.add_argument("--voice", default=DEFAULT_VOICE, help="Edge TTS voice name")
+    parser.add_argument("--rate", default=DEFAULT_RATE, help="Edge TTS speaking rate (for example +4%%)")
     parser.add_argument("--model-size", default="base", help="faster-whisper model size")
     args = parser.parse_args()
 
-    duration = generate_tts(args.text, str(args.output), args.voice)
+    duration = generate_tts(args.text, str(args.output), args.voice, args.rate)
     captions = align_words(str(args.output), args.model_size)
     print(
         json.dumps(

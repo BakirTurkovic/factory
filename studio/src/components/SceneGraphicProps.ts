@@ -1,7 +1,11 @@
+import type { DocumentarySceneMetadata } from "../types";
+
 export interface SceneGraphicProps {
-  text: string;
+  metadata: DocumentarySceneMetadata;
+  sceneMetadata: DocumentarySceneMetadata[];
   accentColor: string;
   frame: number;
   durationFrames: number;
   fps: number;
+  sceneIndex: number;
 }
