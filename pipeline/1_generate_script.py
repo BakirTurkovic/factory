@@ -381,7 +381,25 @@ Topic: {json.dumps(topic, ensure_ascii=False)}
 Verified facts: {json.dumps(facts, ensure_ascii=False)}
 Narration: {json.dumps(narration, ensure_ascii=False)}
 
-Return only JSON with exactly these keys: "character" and "sceneMetadata".
+Return only JSON with exactly these keys: "character", "visual_theme",
+"sceneMetadata", "title", "description", and "tags".
+"title" is a curiosity-driven but accurate YouTube Shorts title. It must be
+under 70 characters including the exact "#Shorts" suffix, with no spammy
+clickbait.
+"description" must contain 2-3 concise complete sentences: summarize the
+verified story and its key takeaway, then include 3-5 relevant hashtags,
+including "#Shorts". Do not add unsupported factual claims.
+"tags" must be a list of 5-10 concise, relevant search keywords without "#".
+"visual_theme" must contain exactly "palette" and "character".
+"visual_theme.palette" must contain exactly "bg_top", "bg_bottom", and
+"accent_hex", each a six-digit hex color. Choose a cohesive topic-specific
+palette: emerald for finance/company growth, crimson for crisis or conflict,
+cyan/blue for technology and science, and gold/navy for geopolitics or history.
+"visual_theme.character" must contain exactly "preset", "tie_or_accent_hex",
+and "handheld_prop". Choose preset from executive | engineer | historian |
+scientist | diplomat based on the topic and narration. Choose handheld_prop
+from none | briefcase | tablet | document | microphone; use only when it fits
+the story. Set tie_or_accent_hex to a palette-compatible six-digit hex color.
 "character" must be an object with exactly:
 - "outfit": finance_suit | tech_turtleneck | history_coat | editorial_casual
 - "pose": explaining | serious | analytical
@@ -397,6 +415,11 @@ Every object must include:
 - "sceneType": one of dossier, timeline, stat, route, quote
 - "factIds": IDs supporting any date, year, or metric shown (use [] only when none)
 - "highlightWords": zero or more single words copied from the narration
+- "hero_prop": an object with "type" and "label", plus optional "country_code".
+  Choose type from globe | flag | currency | company_badge | bar_chart |
+  trend_arrow | document. Keep label short and topic-specific, such as NVIDIA,
+  USD, or 1985. Use country_code only for a flag and choose a two-letter code
+  from US, DE, JP, GB, or FR.
 
 Optional fields: "metric" (only a real numeric value stated in one of factIds),
 "year" (only when supported by a mapped fact), and "date" (only when supported by a
@@ -405,7 +428,7 @@ every digit sequence in metric must also occur in that supporting claim (commas 
 differ). Do not calculate, convert, round, combine, or infer metrics. Use a non-stat
 scene if no supported metric can be copied exactly. A stat scene must include a
 numeric metric. Never use placeholders or transcript fragments as labels/headlines.
-Do not add any other keys."""
+Do not add any other keys at any level."""
 
 
 def generate_script(
@@ -458,22 +481,39 @@ def generate_script(
                 f"{director_prompt}\n\nYour previous Director response failed strict "
                 f"validation: {previous_error}\nCorrect the issue, recheck every "
                 "factIds mapping and optional metric/date/year against the supplied "
-                "facts, and return only the required JSON object."
+                "facts. Ensure every scene has a valid hero_prop and visual_theme "
+                "colors and character choices match their allowed formats. Also "
+                "ensure the title, description, and tags satisfy every required "
+                "length, sentence, hashtag, and count constraint. Return only the "
+                "required JSON object."
             )
         try:
             director_response = _response_object(
                 _generate_json(client, model, "Director", prompt),
                 "Director",
-                {"character", "sceneMetadata"},
+                {
+                    "character",
+                    "visual_theme",
+                    "sceneMetadata",
+                    "title",
+                    "description",
+                    "tags",
+                },
             )
             return validate_script_document(
                 {
                     "topic": topic,
                     "character": director_response["character"],
+                    "visual_theme": director_response["visual_theme"],
                     "facts": facts,
                     "narration": narration,
                     "sceneMetadata": director_response["sceneMetadata"],
-                }
+                    "title": director_response["title"],
+                    "description": director_response["description"],
+                    "tags": director_response["tags"],
+                },
+                require_visual_theme=True,
+                require_hero_props=True,
             )
         except ValueError as error:
             if previous_error is not None:

@@ -13,6 +13,7 @@ import {
 import type {
   DocumentarySceneMetadata,
   NarratorCharacter as NarratorCharacterData,
+  VisualTheme,
 } from "../types";
 
 export type CountryCode = "US" | "DE" | "JP" | "GB" | "FR";
@@ -120,6 +121,7 @@ export const getCountryFlagTexture = (country: CountryCode): CanvasTexture => {
 
 interface AnimatedNarratorModelProps {
   character: NarratorCharacterData;
+  visualCharacter?: VisualTheme["character"];
   metadata: DocumentarySceneMetadata;
   country?: CountryCode;
   showcase?: boolean;
@@ -142,6 +144,17 @@ const OUTFITS: Record<NarratorCharacterData["outfit"], OutfitPalette> = {
   tech_turtleneck: { jacket: "#164653", shirt: "#164653", tie: "#68e5ed" },
   history_coat: { jacket: "#3b4b68", shirt: "#e7dcc8", tie: "#e7ad55" },
   editorial_casual: { jacket: "#285575", shirt: "#f7f5ec", tie: "#62d8c5" },
+};
+
+const VISUAL_PRESETS: Record<
+  VisualTheme["character"]["preset"],
+  OutfitPalette
+> = {
+  executive: { jacket: "#172d4a", shirt: "#f7f5ec", tie: "#d3a94a" },
+  engineer: { jacket: "#263c4b", shirt: "#dce8ee", tie: "#47c9df" },
+  historian: { jacket: "#514535", shirt: "#e8dcc5", tie: "#d0a04c" },
+  scientist: { jacket: "#23505b", shirt: "#edf5f4", tie: "#62dbe8" },
+  diplomat: { jacket: "#1d3151", shirt: "#f7f5ec", tie: "#bd9a56" },
 };
 
 const polygon = (points: [number, number][]): Shape => {
@@ -213,15 +226,15 @@ export const getNarratorStageMark = (
   metadata: DocumentarySceneMetadata,
   showcase: boolean,
 ): number => {
-  if (showcase) return sceneIndex % 2 === 0 ? -0.72 : -0.12;
+  if (showcase) return sceneIndex % 2 === 0 ? -1.15 : -1.1;
   if (
     metadata.sceneType === "stat" ||
     metadata.sceneType === "route" ||
     metadata.sceneType === "timeline"
   ) {
-    return sceneIndex % 2 === 0 ? 0.76 : 0.16;
+    return sceneIndex % 2 === 0 ? -1.14 : -1.08;
   }
-  return [-0.72, 0.08, 0.76][sceneIndex % 3];
+  return [-1.15, -1.08, -1.02][sceneIndex % 3];
 };
 
 export const getNarratorStagePosition = (
@@ -234,11 +247,82 @@ export const getNarratorStagePosition = (
   const targetX = getNarratorStageMark(sceneIndex, metadata, showcase);
   const previousX =
     sceneIndex === 0
-      ? 1.55
+      ? -1.3
       : getNarratorStageMark(sceneIndex - 1, metadata, showcase);
   const travelFrames = Math.max(1, Math.round(fps * 0.82));
   const travel = easeOut(sceneFrame / travelFrames);
   return previousX + (targetX - previousX) * travel;
+};
+
+const HandheldPropModel: React.FC<{
+  prop: NonNullable<VisualTheme["character"]["handheld_prop"]>;
+  accent: string;
+}> = ({ prop, accent }) => {
+  if (prop === "none") return null;
+
+  if (prop === "briefcase") {
+    return (
+      <group position={[0.06, -0.61, 0.06]}>
+        <mesh>
+          <boxGeometry args={[0.42, 0.28, 0.1]} />
+          <meshStandardMaterial color="#27364a" metalness={0.42} roughness={0.36} />
+        </mesh>
+        <mesh position={[0, 0.17, 0]}>
+          <torusGeometry args={[0.09, 0.018, 6, 16, Math.PI]} />
+          <meshStandardMaterial color={accent} metalness={0.66} roughness={0.28} />
+        </mesh>
+        <mesh position={[0, 0, 0.055]}>
+          <boxGeometry args={[0.1, 0.06, 0.012]} />
+          <meshStandardMaterial color={accent} metalness={0.7} roughness={0.24} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (prop === "tablet") {
+    return (
+      <group position={[0.04, -0.56, 0.07]} rotation={[0.12, -0.12, -0.08]}>
+        <mesh>
+          <boxGeometry args={[0.3, 0.42, 0.045]} />
+          <meshStandardMaterial color="#172334" metalness={0.72} roughness={0.24} />
+        </mesh>
+        <mesh position={[0, 0, 0.026]}>
+          <planeGeometry args={[0.26, 0.37]} />
+          <meshBasicMaterial color={accent} toneMapped={false} />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (prop === "document") {
+    return (
+      <group position={[0.04, -0.58, 0.07]} rotation={[0.04, -0.12, -0.12]}>
+        <mesh>
+          <boxGeometry args={[0.3, 0.43, 0.025]} />
+          <meshStandardMaterial color="#eee4ce" roughness={0.78} />
+        </mesh>
+        {[0.1, 0.02, -0.06].map((y) => (
+          <mesh key={y} position={[0, y, 0.014]}>
+            <boxGeometry args={[0.21, 0.012, 0.005]} />
+            <meshBasicMaterial color={accent} />
+          </mesh>
+        ))}
+      </group>
+    );
+  }
+
+  return (
+    <group position={[0.04, -0.59, 0.08]} rotation={[0.08, 0, -0.08]}>
+      <mesh position={[0, 0.04, 0]}>
+        <cylinderGeometry args={[0.025, 0.025, 0.27, 10]} />
+        <meshStandardMaterial color="#26384a" metalness={0.5} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, 0.2, 0]}>
+        <sphereGeometry args={[0.09, 12, 10]} />
+        <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.35} />
+      </mesh>
+    </group>
+  );
 };
 
 const Arm: React.FC<{
@@ -248,7 +332,18 @@ const Arm: React.FC<{
   skinColor: string;
   jacketColor: string;
   cuffColor: string;
-}> = ({ side, shoulderRotation, elbowRotation, skinColor, jacketColor, cuffColor }) => (
+  handheldProp?: VisualTheme["character"]["handheld_prop"];
+  accentColor: string;
+}> = ({
+  side,
+  shoulderRotation,
+  elbowRotation,
+  skinColor,
+  jacketColor,
+  cuffColor,
+  handheldProp = "none",
+  accentColor,
+}) => (
   <group
     position={[side * 0.41, 2.0, 0]}
     rotation={[0, 0, shoulderRotation]}
@@ -269,6 +364,9 @@ const Arm: React.FC<{
         <sphereGeometry args={[0.13, 12, 10]} />
         <meshStandardMaterial color={skinColor} roughness={0.8} />
       </mesh>
+      {side === 1 && (
+        <HandheldPropModel prop={handheldProp} accent={accentColor} />
+      )}
       <mesh position={[side * 0.02, -0.12, 0.015]}>
         <cylinderGeometry args={[0.125, 0.125, 0.07, 10]} />
         <meshStandardMaterial color={cuffColor} roughness={0.72} />
@@ -299,6 +397,7 @@ const Leg: React.FC<{
 
 export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
   character,
+  visualCharacter,
   metadata,
   country,
   showcase = false,
@@ -309,7 +408,12 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
   energy,
   fps,
 }) => {
-  const outfit = OUTFITS[character.outfit];
+  const outfit = visualCharacter
+    ? {
+        ...VISUAL_PRESETS[visualCharacter.preset],
+        tie: visualCharacter.tie_or_accent_hex,
+      }
+    : OUTFITS[character.outfit];
   const isIntro = sceneIndex === 0;
   const isFinale = sceneIndex === sceneCount - 1;
   const wave = isIntro
@@ -331,7 +435,7 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
     metadata,
     showcase,
   );
-  const targetX = showcase ? 0.72 : presenting ? -0.2 : 0.2;
+  const targetX = showcase ? 1.35 : presenting ? 1.2 : 1.05;
   const targetYaw = Math.atan2(targetX - stageX, 1.2);
   const glance = 0.5 - Math.cos((localTime * Math.PI) / 2.2) * 0.5;
   const introTurn = isIntro
@@ -363,11 +467,11 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
   const step = Math.sin(localTime * Math.PI * 3.2);
   const leftLeg = step * 0.34 * walking + Math.sin(localTime * Math.PI * 0.7) * 0.025;
   const rightLeg = -step * 0.34 * walking - Math.sin(localTime * Math.PI * 0.7) * 0.025;
-  const characterScale = 0.37 + finale * 0.025;
+  const characterScale = 0.407 + finale * 0.0275;
 
   return (
     <group
-      position={[stageX + Math.sin(localTime * 1.1) * 0.018, -1.33 + bob, depth]}
+      position={[stageX + Math.sin(localTime * 1.1) * 0.018, -1.28 + bob, depth]}
       rotation={[0, bodyYaw, sway * 0.28]}
       scale={characterScale}
     >
@@ -416,6 +520,18 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
             />
           </mesh>
         )}
+        {visualCharacter && (
+          <mesh position={[0.27, 0.94, 0.19]}>
+            <icosahedronGeometry args={[0.052, 1]} />
+            <meshStandardMaterial
+              color={visualCharacter.tie_or_accent_hex}
+              emissive={visualCharacter.tie_or_accent_hex}
+              emissiveIntensity={0.2 + energy * 0.16}
+              metalness={0.6}
+              roughness={0.26}
+            />
+          </mesh>
+        )}
       </group>
 
       <Arm
@@ -425,6 +541,7 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
         skinColor="#d79672"
         jacketColor={outfit.jacket}
         cuffColor={outfit.shirt}
+        accentColor={outfit.tie}
       />
       <Arm
         side={1}
@@ -433,6 +550,8 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
         skinColor="#d79672"
         jacketColor={outfit.jacket}
         cuffColor={outfit.shirt}
+        accentColor={outfit.tie}
+        handheldProp={visualCharacter?.handheld_prop}
       />
 
       <group
@@ -487,6 +606,21 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
           <capsuleGeometry args={[0.014, 0.1, 3, 8]} />
           <meshStandardMaterial color="#713f3b" roughness={0.8} />
         </mesh>
+        {visualCharacter?.preset === "scientist" &&
+          [-1, 1].map((side) => (
+            <mesh
+              key={side}
+              position={[side * 0.145, 0.12, 0.411]}
+              rotation={[0, 0, 0]}
+            >
+              <torusGeometry args={[0.073, 0.009, 6, 20]} />
+              <meshStandardMaterial
+                color={visualCharacter.tie_or_accent_hex}
+                metalness={0.68}
+                roughness={0.22}
+              />
+            </mesh>
+          ))}
       </group>
     </group>
   );

@@ -24,7 +24,7 @@ export const DocumentaryAtmosphere: React.FC<DocumentaryAtmosphereProps> = ({
         style={{
           position: "absolute",
           inset: 0,
-          background: `linear-gradient(155deg, ${theme.background} 0%, #111b35 54%, #0a1120 100%)`,
+          background: `linear-gradient(155deg, ${theme.bgTop} 0%, ${theme.bgBottom} 100%)`,
         }}
       />
       <div
