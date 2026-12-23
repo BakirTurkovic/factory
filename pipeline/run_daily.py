@@ -108,7 +108,15 @@ def main() -> None:
 
     # 2. Render, QA i javni upload
     run([sys.executable, "pipeline/run_mvp.py", "--script-json", "temp/script.json"])
-    run([sys.executable, "pipeline/qa_checks.py"])
+    run([
+    "npx", "--prefix", "studio", "remotion", "render",
+    "studio/src/index.ts", "Reel",
+    "output/reel.mp4",
+    "--props=temp/remotion_props.json",
+    "--gl=swangle",
+    "--concurrency=1",
+])
+run([sys.executable, "pipeline/qa_checks.py"])
     run([sys.executable, "pipeline/upload_youtube.py", "--approved"])
 
     # 3. Zabiljezi da je danasnji upload gotov
