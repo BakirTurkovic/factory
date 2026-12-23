@@ -7,14 +7,18 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { SAFE } from "./constants";
-import type { DocumentarySceneMetadata, Scene, Timeline } from "./types";
+import type {
+  DocumentarySceneMetadata,
+  RenderScene,
+  RenderTimeline,
+} from "./types";
 import { AudioTrack } from "./components/AudioTrack";
 import { DocumentaryAtmosphere } from "./components/DocumentaryAtmosphere";
 import { FactCitationCard } from "./components/FactCitationCard";
 import { KineticCaption } from "./components/KineticCaption";
 import { ProgressBar } from "./components/ProgressBar";
 import { SceneArtwork } from "./components/SceneArtwork";
+import { StageScene } from "./components/StageScene";
 
 const TRANSITION_FRAMES = 14;
 const DEFAULT_SCENE_METADATA: DocumentarySceneMetadata = {
@@ -24,14 +28,14 @@ const DEFAULT_SCENE_METADATA: DocumentarySceneMetadata = {
 };
 
 export interface ReelProps extends Record<string, unknown> {
-  timeline: Timeline;
+  timeline: RenderTimeline;
   audioEnergy?: number[];
   audioAvailable?: boolean;
   sceneMetadata?: DocumentarySceneMetadata[];
 }
 
 interface SceneLayerProps {
-  scene: Scene;
+  scene: RenderScene;
   sceneIndex: number;
   metadata: DocumentarySceneMetadata;
   sceneMetadata: DocumentarySceneMetadata[];
@@ -100,7 +104,7 @@ const SceneLayer: React.FC<SceneLayerProps> = ({
     <AbsoluteFill
       style={{
         overflow: "hidden",
-        backgroundColor: background,
+        backgroundColor: scene.stage ? "transparent" : background,
         opacity,
         transform: `translate3d(${driftX}px, 0, 0) scale(${scale})`,
         transformOrigin: "50% 50%",
@@ -142,6 +146,12 @@ export const Reel: React.FC<ReelProps> = ({
   );
   const parallaxX = Math.sin(frame / 110) * 4;
   const parallaxY = Math.cos(frame / 145) * 3;
+  const activeStageScene = timeline.scenes.find(
+    (scene) =>
+      scene.stage !== undefined &&
+      frame >= scene.startFrame &&
+      frame < scene.startFrame + scene.durationFrames,
+  );
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#0b0d10", overflow: "hidden" }}>
@@ -152,6 +162,15 @@ export const Reel: React.FC<ReelProps> = ({
           transformOrigin: "50% 50%",
         }}
       >
+        {activeStageScene?.stage && (
+          <StageScene
+            stage={activeStageScene.stage}
+            frame={frame - activeStageScene.startFrame}
+            durationFrames={activeStageScene.durationFrames}
+            energy={energy}
+            fps={fps}
+          />
+        )}
         {timeline.scenes.map((scene, index) => {
           const from = Math.max(0, scene.startFrame - TRANSITION_FRAMES);
           const end = scene.startFrame + scene.durationFrames;

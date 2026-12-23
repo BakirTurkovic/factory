@@ -37,6 +37,14 @@ export interface Scene {
   sfx?: { file: string; frame: number; volumeDb?: number }[];
 }
 
+// Studio-only scene data; this does not extend timeline.schema.json.
+export interface SceneStage {
+  environment: string;
+  character: { id: string; animation: string };
+  props: string[];
+  camera: { move: string; target: string };
+}
+
 export interface Timeline {
   meta: {
     title: string;
@@ -54,3 +62,6 @@ export interface Timeline {
   captions: Caption[];
   disclosure: { syntheticMedia: boolean };
 }
+
+export type RenderScene = Scene & { stage?: SceneStage };
+export type RenderTimeline = Omit<Timeline, "scenes"> & { scenes: RenderScene[] };

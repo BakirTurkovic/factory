@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "environments": [
+    { "id": "obsidian_archive" }
+  ],
+  "characters": [
+    {
+      "id": "documentary_host",
+      "model": "models/character-medium.glb",
+      "animations": ["idle", "walk", "run"]
+    }
+  ],
+  "animations": [
+    { "id": "idle", "file": "models/idle.glb", "clip": "Idle" },
+    { "id": "walk", "file": "models/walk.glb", "clip": "Walk" },
+    { "id": "run", "file": "models/run.glb", "clip": "Run" }
+  ],
+  "props": [
+    { "id": "globe" },
+    { "id": "archive_map" }
+  ],
+  "cameraMoves": [
+    { "id": "push_in" },
+    { "id": "pan" },
+    { "id": "orbit" }
+  ],
+  "cameraTargets": [
+    { "id": "character" },
+    { "id": "stage_center" },
+    { "id": "primary_prop" }
+  ]
+}
