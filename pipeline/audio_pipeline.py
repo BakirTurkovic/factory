@@ -12,8 +12,9 @@ import argparse
 import asyncio
 import json
 import math
+import re
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING, Sequence, TypedDict
 
 if TYPE_CHECKING:
     import numpy as np
@@ -94,7 +95,23 @@ def generate_tts(
     return duration
 
 
-def align_words(audio_path: str, model_size: str = "base") -> list[Caption]:
+def _normalized_word(word: str) -> str:
+    return re.sub(r"^[^\w'-]+|[^\w'-]+$", "", word).casefold()
+
+
+def is_highlight_word(word: str, highlight_words: Sequence[str]) -> bool:
+    """Match an aligned token against curated, case-insensitive highlight words."""
+    normalized = _normalized_word(word)
+    if not normalized:
+        return False
+    return normalized in {_normalized_word(item) for item in highlight_words}
+
+
+def align_words(
+    audio_path: str,
+    model_size: str = "base",
+    highlight_words: Sequence[str] = (),
+) -> list[Caption]:
     """Transcribe speech and return schema-shaped, word-level captions."""
     import numpy as np
     from faster_whisper import WhisperModel
@@ -114,6 +131,7 @@ def align_words(audio_path: str, model_size: str = "base") -> list[Caption]:
     )
 
     captions: list[Caption] = []
+    normalized_highlights = {_normalized_word(word) for word in highlight_words}
     for segment in segments:
         for token in segment.words or ():
             word = token.word.strip()
@@ -132,7 +150,7 @@ def align_words(audio_path: str, model_size: str = "base") -> list[Caption]:
                         "word": word,
                         "startFrame": start_frame,
                         "endFrame": end_frame,
-                        "highlight": False,
+                        "highlight": _normalized_word(word) in normalized_highlights,
                     }
                 )
     return captions
