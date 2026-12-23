@@ -9,7 +9,12 @@ import {
   PlaneGeometry,
   SRGBColorSpace,
 } from "three";
-import type { DocumentarySceneMetadata, NarratorCharacter } from "../types";
+import type {
+  DocumentarySceneMetadata,
+  HeroProp,
+  NarratorCharacter,
+  VisualTheme,
+} from "../types";
 import { HEIGHT, WIDTH } from "../constants";
 import {
   AnimatedNarratorModel,
@@ -21,6 +26,7 @@ import type { SceneTheme } from "./sceneTheme";
 
 interface ExplainerStageProps {
   character: NarratorCharacter;
+  visualCharacter?: VisualTheme["character"];
   metadata: DocumentarySceneMetadata;
   frame: number;
   sceneFrame: number;
@@ -34,7 +40,6 @@ interface ExplainerStageProps {
 }
 
 type CurrencyCode = "USD" | "DM" | "JPY" | "EUR" | "GBP";
-
 interface SceneCues {
   countries: CountryCode[];
   currencies: CurrencyCode[];
@@ -99,17 +104,19 @@ const CameraRig: React.FC<{
   const orbit = sceneIndex % 4;
   const angle = orbit * (Math.PI / 3) + Math.sin(frame / 74) * 0.09;
   const finalePush = sceneIndex === sceneCount - 1 ? easeOut(progress) * 0.9 : 0;
-  const cameraX = Math.sin(angle) * 0.62 + (progress - 0.5) * 0.2;
+  const cameraX = Math.sin(angle) * 0.14 + (progress - 0.5) * 0.08;
   const cameraY = 1.05 + Math.cos(frame / 106) * 0.08;
   const cameraZ = 8.6 - Math.sin(progress * Math.PI) * 0.42 - finalePush;
 
   useLayoutEffect(() => {
     camera.position.set(cameraX, cameraY, cameraZ);
-    camera.lookAt(-0.12, -0.15, 0);
+    camera.lookAt(0, -0.15, 0);
   }, [camera, cameraX, cameraY, cameraZ]);
 
   return null;
 };
+
+const HERO_POSITION_X = 0.72;
 
 const StageFloor: React.FC<{
   theme: SceneTheme;
@@ -129,7 +136,7 @@ const StageFloor: React.FC<{
 
   return (
     <>
-      <mesh position={[0, -1.38, -1.2]} rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh position={[0, -1.33, -1.2]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[32, 32]} />
         <meshStandardMaterial
           color={theme.floor}
@@ -139,10 +146,10 @@ const StageFloor: React.FC<{
           emissiveIntensity={0.08 + energy * 0.07}
         />
       </mesh>
-      <primitive object={grid} position={[0, -1.34, -1.2]} />
-      <group position={[positionX, 0, 0.06]}>
+      <primitive object={grid} position={[0, -1.29, -1.2]} />
+      <group position={[positionX, 0.05, 0.06]}>
         <mesh position={[0, -1.345, 0]}>
-          <cylinderGeometry args={[0.53, 0.61, 0.07, 64]} />
+          <cylinderGeometry args={[0.4, 0.46, 0.07, 64]} />
           <meshStandardMaterial
             color="#1b2b42"
             roughness={0.34}
@@ -152,7 +159,7 @@ const StageFloor: React.FC<{
           />
         </mesh>
         <mesh position={[0, -1.298, 0]}>
-          <cylinderGeometry args={[0.48, 0.53, 0.025, 64]} />
+          <cylinderGeometry args={[0.36, 0.4, 0.025, 64]} />
           <meshStandardMaterial
             color="#34445a"
             roughness={0.3}
@@ -160,11 +167,11 @@ const StageFloor: React.FC<{
           />
         </mesh>
         <mesh position={[0, -1.281, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[0.48, 0.012, 6, 64]} />
+          <torusGeometry args={[0.36, 0.009, 6, 64]} />
           <meshStandardMaterial
             color={theme.accent}
             emissive={theme.accent}
-            emissiveIntensity={0.52 + energy * 0.38}
+            emissiveIntensity={0.28 + energy * 0.18}
             metalness={0.72}
             roughness={0.24}
           />
@@ -184,15 +191,15 @@ const AnimatedBars: React.FC<{
   const heights = [0.62, 1.02, 0.78, 1.42, 1.08].map(
     (height, index) => height * (0.78 + ((sceneIndex + index) % 4) * 0.12),
   );
-  const x = [-1.34, -1.02, -0.7, -0.38, -0.06];
+  const x = [-0.64, -0.32, 0, 0.32, 0.64];
 
   return (
     <group
-      position={[1.35, -1.12, -0.22]}
+      position={[0.82, -0.2, -0.22]}
       rotation={[0.05, 0.12, -0.04]}
-      scale={[1, 0.78, 1]}
+      scale={[0.9, 0.7, 0.9]}
     >
-      <mesh position={[-0.7, 0, 0]}>
+      <mesh position={[0, 0, 0]}>
         <boxGeometry args={[1.5, 0.045, 0.28]} />
         <meshStandardMaterial
           color="#9ab4d6"
@@ -228,7 +235,7 @@ const AnimatedBars: React.FC<{
           </group>
         );
       })}
-      <mesh position={[-0.7, 0.05, 0.2]}>
+      <mesh position={[0, 0.05, 0.2]}>
         <boxGeometry args={[1.5, 0.012, 0.012]} />
         <meshStandardMaterial
           color={theme.accent}
@@ -237,7 +244,7 @@ const AnimatedBars: React.FC<{
         />
       </mesh>
       {metadata.metric && (
-        <mesh position={[-0.7, 1.32, 0]}>
+        <mesh position={[0, 1.32, 0]}>
           <sphereGeometry args={[0.12, 12, 8]} />
           <meshStandardMaterial
             color={theme.accent}
@@ -256,7 +263,11 @@ const RotatingGlobe: React.FC<{ frame: number; theme: SceneTheme }> = ({
   frame,
   theme,
 }) => (
-  <group position={[0.28, -0.8, -0.62]} rotation={[0.12, frame * 0.012, -0.08]}>
+  <group
+    position={[HERO_POSITION_X, 0.82, -0.62]}
+    rotation={[0.12, frame * 0.012, -0.08]}
+    scale={0.61}
+  >
     <mesh>
       <icosahedronGeometry args={[0.68, 2]} />
       <meshStandardMaterial
@@ -280,19 +291,6 @@ const RotatingGlobe: React.FC<{ frame: number; theme: SceneTheme }> = ({
         emissiveIntensity={0.32}
       />
     </mesh>
-    <mesh rotation={[Math.PI / 2, 0, 0.2]}>
-      <torusGeometry args={[0.85, 0.018, 6, 64]} />
-      <meshStandardMaterial
-        color={theme.accent}
-        emissive={theme.accent}
-        emissiveIntensity={0.88}
-        metalness={0.6}
-      />
-    </mesh>
-    <mesh rotation={[0.25, 0.25, Math.PI / 2]}>
-      <torusGeometry args={[0.98, 0.009, 5, 64]} />
-      <meshStandardMaterial color={theme.secondary} emissive={theme.secondary} emissiveIntensity={0.58} />
-    </mesh>
     {[-0.55, -0.08, 0.42].map((x, index) => (
       <mesh key={x} position={[x, 0.45 - index * 0.22, 0.42]}>
         <sphereGeometry args={[0.055, 12, 8]} />
@@ -310,7 +308,7 @@ const CoinStack: React.FC<{ frame: number; theme: SceneTheme }> = ({
   frame,
   theme,
 }) => (
-  <group position={[-0.88, -0.9, -0.38]} rotation={[0.08, frame * 0.006, -0.12]} scale={0.56}>
+  <group position={[1.2, 0.5, -0.38]} rotation={[0.08, frame * 0.006, -0.12]} scale={0.5}>
     {[0, 1, 2].map((index) => (
       <group key={index} position={[index === 1 ? 0.42 : 0, index * 0.13, index === 2 ? -0.26 : 0]}>
         <mesh rotation={[Math.PI / 2, 0.12, 0]}>
@@ -348,7 +346,28 @@ const CURRENCY_INFO: Record<
   GBP: { label: "GBP", symbol: "£", color: "#5b4c91", edge: "#ded7ff" },
 };
 
+const currencyFromLabel = (label: string): CurrencyCode | undefined => {
+  const normalized = label.trim().toUpperCase();
+  if (/\bUSD\b|\$/.test(normalized)) return "USD";
+  if (/\bDM\b|DEUTSCHE MARK/.test(normalized)) return "DM";
+  if (/\bJPY\b|\bYEN\b|¥/.test(normalized)) return "JPY";
+  if (/\bEUR\b|\bEURO\b|€/.test(normalized)) return "EUR";
+  if (/\bGBP\b|\bPOUND\b|£/.test(normalized)) return "GBP";
+  return undefined;
+};
+
+const countryFromLabel = (label: string): CountryCode | undefined => {
+  const normalized = label.trim().toUpperCase();
+  if (/\bUS\b|\bUSA\b|UNITED STATES/.test(normalized)) return "US";
+  if (/\bDE\b|GERMANY|GERMAN/.test(normalized)) return "DE";
+  if (/\bJP\b|JAPAN|JAPANESE/.test(normalized)) return "JP";
+  if (/\bGB\b|\bUK\b|BRITAIN|UNITED KINGDOM/.test(normalized)) return "GB";
+  if (/\bFR\b|FRANCE|FRENCH/.test(normalized)) return "FR";
+  return undefined;
+};
+
 const currencyTextures = new Map<CurrencyCode, CanvasTexture>();
+const heroPropTextures = new Map<string, CanvasTexture>();
 
 const getCurrencyTexture = (code: CurrencyCode): CanvasTexture => {
   const cached = currencyTextures.get(code);
@@ -400,6 +419,95 @@ const getCurrencyTexture = (code: CurrencyCode): CanvasTexture => {
   return texture;
 };
 
+const getHeroPropTexture = (
+  label: string,
+  accent: string,
+  kind: "badge" | "document",
+): CanvasTexture => {
+  const cacheKey = `${kind}:${label}:${accent}`;
+  const cached = heroPropTextures.get(cacheKey);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 768;
+  canvas.height = 512;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Could not create a canvas context for a labeled 3D prop");
+  }
+
+  const paper = kind === "document";
+  const background = context.createLinearGradient(0, 0, canvas.width, canvas.height);
+  background.addColorStop(0, paper ? "#f5f0e5" : "#274266");
+  background.addColorStop(1, paper ? "#ddd2bd" : "#0d182a");
+  context.fillStyle = background;
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = paper ? "rgba(77,65,46,0.28)" : `${accent}cc`;
+  context.lineWidth = 12;
+  context.strokeRect(16, 16, canvas.width - 32, canvas.height - 32);
+  context.fillStyle = accent;
+  context.fillRect(48, 62, 120, 10);
+  context.textAlign = "left";
+  context.textBaseline = "middle";
+  context.fillStyle = paper ? "#263247" : "#f4f7fc";
+  context.font = `800 ${label.length > 12 ? 48 : 68}px Arial, sans-serif`;
+  context.fillText(label.toUpperCase(), 48, 200, 660);
+  context.fillStyle = paper ? "rgba(38,50,71,0.52)" : "rgba(226,237,251,0.55)";
+  context.fillRect(48, 298, 520, 8);
+  context.fillRect(48, 330, 430, 8);
+  context.fillRect(48, 362, 480, 8);
+
+  const texture = new CanvasTexture(canvas);
+  texture.name = `hero-prop-${cacheKey}`;
+  texture.flipY = true;
+  texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
+  heroPropTextures.set(cacheKey, texture);
+  return texture;
+};
+
+const LabeledHeroProp: React.FC<{
+  frame: number;
+  theme: SceneTheme;
+  heroProp: HeroProp;
+  kind: "badge" | "document";
+}> = ({ frame, theme, heroProp, kind }) => {
+  const texture = getHeroPropTexture(heroProp.label, theme.accent, kind);
+  const isDocument = kind === "document";
+  const width = isDocument ? 0.88 : 1.2;
+  const height = isDocument ? 1.16 : 0.78;
+  const entrance = easeOut(frame / 18);
+
+  return (
+    <group
+      position={[HERO_POSITION_X, 0.86, -0.5]}
+      rotation={[0.03, -0.14, -0.08 + Math.sin(frame * 0.035) * 0.025]}
+      scale={entrance * 0.9 * (0.9 + Math.sin(frame * 0.055) * 0.018)}
+    >
+      <mesh>
+        <boxGeometry args={[width, height, isDocument ? 0.035 : 0.09]} />
+        <meshStandardMaterial
+          color={isDocument ? "#f4ecda" : "#506882"}
+          emissive={theme.accent}
+          emissiveIntensity={isDocument ? 0.035 : 0.22}
+          metalness={isDocument ? 0.08 : 0.72}
+          roughness={isDocument ? 0.72 : 0.24}
+          transparent={!isDocument}
+          opacity={isDocument ? 1 : 0.94}
+        />
+      </mesh>
+      <mesh position={[0, 0, isDocument ? 0.02 : 0.047]}>
+        <planeGeometry args={[width - 0.06, height - 0.06]} />
+        <meshBasicMaterial
+          map={texture}
+          side={DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+};
+
 const CurrencyTokens: React.FC<{
   currencies: CurrencyCode[];
   frame: number;
@@ -407,9 +515,9 @@ const CurrencyTokens: React.FC<{
 }> = ({ currencies, frame, theme }) => {
   const entrance = easeOut(frame / 18);
   const spacing = currencies.length > 1
-    ? Math.min(0.25, 1 / (currencies.length - 1))
+    ? Math.min(0.1, 0.4 / (currencies.length - 1))
     : 0;
-  const firstX = 0.82 - (spacing * (currencies.length - 1)) / 2;
+  const firstX = 1.24 - (spacing * (currencies.length - 1)) / 2;
 
   return (
     <>
@@ -424,11 +532,11 @@ const CurrencyTokens: React.FC<{
             key={currency}
             position={[
               firstX + spacing * index,
-              -0.5 + float,
+              1.12 + float * 0.2,
               0.35 + index * 0.04,
             ]}
             rotation={[0.08, yaw, -0.05]}
-            scale={entrance * (0.92 + Math.sin(frame * 0.08 + index) * 0.035)}
+            scale={entrance * 0.58 * (0.92 + Math.sin(frame * 0.08 + index) * 0.035)}
           >
             <mesh rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.25, 0.25, 0.075, 32]} />
@@ -476,17 +584,17 @@ const CountryFlag: React.FC<{
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  const spacing = count > 1 ? Math.min(0.22, 0.88 / (count - 1)) : 0;
-  const x = count > 1 ? 0.02 + spacing * index : 0.46;
+  const spacing = count > 1 ? Math.min(0.08, 0.32 / (count - 1)) : 0;
+  const x = count > 1 ? 1.05 + spacing * index : 1.2;
   const arc = count > 1 ? Math.sin((index / (count - 1)) * Math.PI) : 0.18;
-  const y = -0.5 + arc * 0.16 + Math.sin(frame * 0.08 + index) * 0.025;
+  const y = 1.34 + arc * 0.1 + Math.sin(frame * 0.08 + index) * 0.015;
   const entrance = easeOut(frame / 14);
 
   return (
     <group
       position={[x, y, 0.16]}
       rotation={[0, Math.sin(frame * 0.035 + index) * 0.09, 0]}
-      scale={entrance}
+      scale={entrance * 0.45}
     >
       <mesh position={[-0.31, -0.03, -0.015]}>
         <cylinderGeometry args={[0.012, 0.016, 0.58, 8]} />
@@ -523,11 +631,113 @@ const CountryFlags: React.FC<{
   </>
 );
 
+const GenericFlag: React.FC<{
+  frame: number;
+  theme: SceneTheme;
+  label: string;
+}> = ({ frame, theme, label }) => {
+  const texture = getHeroPropTexture(label, theme.accent, "badge");
+  return (
+    <group
+      position={[1.2, 1.34, 0.16]}
+      rotation={[0, Math.sin(frame * 0.035) * 0.09, 0]}
+      scale={0.45 * easeOut(frame / 14)}
+    >
+      <mesh position={[-0.31, -0.03, -0.015]}>
+        <cylinderGeometry args={[0.012, 0.016, 0.58, 8]} />
+        <meshStandardMaterial color="#d7c18d" metalness={0.48} roughness={0.38} />
+      </mesh>
+      <mesh position={[0, 0.12, 0]}>
+        <planeGeometry args={[0.58, 0.36, 16, 10]} />
+        <meshBasicMaterial
+          map={texture}
+          side={DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+};
+
+const GenericCurrencyToken: React.FC<{
+  frame: number;
+  theme: SceneTheme;
+  label: string;
+}> = ({ frame, theme, label }) => {
+  const texture = getHeroPropTexture(label, theme.accent, "badge");
+  return (
+    <group
+      position={[1.24, 1.12, 0.35]}
+      rotation={[0.08, Math.sin(frame * 0.035) * 0.16, -0.05]}
+      scale={0.58 * (0.92 + Math.sin(frame * 0.08) * 0.035)}
+    >
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <cylinderGeometry args={[0.25, 0.25, 0.075, 32]} />
+        <meshStandardMaterial
+          color="#b9843c"
+          emissive={theme.accent}
+          emissiveIntensity={0.2}
+          metalness={0.8}
+          roughness={0.22}
+        />
+      </mesh>
+      <mesh position={[0, 0, 0.041]}>
+        <planeGeometry args={[0.46, 0.46]} />
+        <meshBasicMaterial map={texture} transparent side={DoubleSide} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+};
+
+const TrendArrow: React.FC<{ frame: number; theme: SceneTheme }> = ({
+  frame,
+  theme,
+}) => (
+  <group
+    position={[HERO_POSITION_X, 0.86, -0.32]}
+    rotation={[0, 0, Math.sin(frame * 0.04) * 0.025]}
+    scale={easeOut(frame / 18) * 0.74}
+  >
+    {[0, 1, 2].map((index) => (
+      <mesh key={index} position={[-0.38 + index * 0.28, -0.18 + index * 0.12, -0.04]}>
+        <boxGeometry args={[0.1, 0.35 + index * 0.16, 0.12]} />
+        <meshStandardMaterial
+          color={index === 2 ? theme.accent : theme.secondary}
+          emissive={index === 2 ? theme.accent : theme.secondary}
+          emissiveIntensity={0.45}
+          metalness={0.54}
+          roughness={0.27}
+        />
+      </mesh>
+    ))}
+    <mesh position={[0.05, 0.1, 0.04]} rotation={[0, 0, -0.72]}>
+      <cylinderGeometry args={[0.045, 0.045, 1.16, 12]} />
+      <meshStandardMaterial
+        color={theme.accent}
+        emissive={theme.accent}
+        emissiveIntensity={0.8}
+        metalness={0.62}
+        roughness={0.24}
+      />
+    </mesh>
+    <mesh position={[0.45, 0.42, 0.04]} rotation={[0, 0, -0.72]}>
+      <coneGeometry args={[0.13, 0.3, 4]} />
+      <meshStandardMaterial
+        color={theme.accent}
+        emissive={theme.accent}
+        emissiveIntensity={0.8}
+        metalness={0.62}
+        roughness={0.24}
+      />
+    </mesh>
+  </group>
+);
+
 const AtomModel: React.FC<{ frame: number; theme: SceneTheme }> = ({
   frame,
   theme,
 }) => (
-  <group position={[-0.82, -0.52, -0.35]} rotation={[0.18, frame * 0.009, -0.12]}>
+  <group position={[0.95, 0.38, -0.35]} rotation={[0.18, frame * 0.009, -0.12]} scale={0.65}>
     <mesh>
       <icosahedronGeometry args={[0.24, 2]} />
       <meshStandardMaterial
@@ -573,7 +783,7 @@ const FloatingBlocks: React.FC<{ frame: number; theme: SceneTheme }> = ({
   ];
 
   return (
-    <group position={[0, -0.45, 0]}>
+    <group position={[1.2, 0.15, 0]}>
       {blocks.map((block, index) => (
         <mesh
           key={index}
@@ -651,7 +861,7 @@ const BackgroundPrimitives: React.FC<{
             key={index}
             position={[
               Math.sin(angle) * (1.55 + (index % 2) * 0.35),
-              -0.25 + Math.cos(angle * 1.6) * 1.25,
+              -0.8 + Math.cos(angle * 1.6) * 0.55,
               -2.8 - (index % 3) * 0.7,
             ]}
             rotation={[angle * 0.4, angle, angle * 0.3]}
@@ -682,10 +892,62 @@ const SceneObjects: React.FC<{
   cues: SceneCues;
 }> = ({ frame, sceneIndex, metadata, theme, cues }) => {
   const includesCurrency = cues.currencies.length > 0;
+  const heroProp = metadata.hero_prop;
+  if (heroProp) {
+    switch (heroProp.type) {
+      case "globe":
+        return <RotatingGlobe frame={frame} theme={theme} />;
+      case "flag": {
+        const country =
+          heroProp.country_code ?? countryFromLabel(heroProp.label) ?? cues.countries[0];
+        return country ? (
+          <CountryFlag country={country} index={0} count={1} frame={frame} />
+        ) : (
+          <GenericFlag frame={frame} theme={theme} label={heroProp.label} />
+        );
+      }
+      case "currency": {
+        const currency = currencyFromLabel(heroProp.label) ?? cues.currencies[0];
+        return currency ? (
+          <CurrencyTokens currencies={[currency]} frame={frame} theme={theme} />
+        ) : (
+          <GenericCurrencyToken frame={frame} theme={theme} label={heroProp.label} />
+        );
+      }
+      case "company_badge":
+        return (
+          <LabeledHeroProp
+            frame={frame}
+            theme={theme}
+            heroProp={heroProp}
+            kind="badge"
+          />
+        );
+      case "bar_chart":
+        return (
+          <AnimatedBars
+            frame={frame}
+            sceneIndex={sceneIndex}
+            theme={theme}
+            metadata={metadata}
+          />
+        );
+      case "trend_arrow":
+        return <TrendArrow frame={frame} theme={theme} />;
+      case "document":
+        return (
+          <LabeledHeroProp
+            frame={frame}
+            theme={theme}
+            heroProp={heroProp}
+            kind="document"
+          />
+        );
+    }
+  }
+
   const content =
-    metadata.sceneType === "timeline" ? (
-      <TimelineNodes frame={frame} theme={theme} />
-    ) : metadata.sceneType === "stat" ? (
+    metadata.sceneType === "timeline" ? null : metadata.sceneType === "stat" ? (
       <AnimatedBars
         frame={frame}
         sceneIndex={sceneIndex}
@@ -776,6 +1038,7 @@ const StageLighting: React.FC<{ theme: SceneTheme; energy: number }> = ({
 export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
   const {
     character,
+    visualCharacter,
     metadata,
     frame,
     sceneFrame,
@@ -801,7 +1064,7 @@ export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
     <ThreeCanvas
       width={WIDTH}
       height={HEIGHT}
-      camera={{ fov: 34, position: [0, 1.05, 8.6] }}
+      camera={{ fov: 46, position: [0, 1.05, 8.6] }}
       gl={{ alpha: true, antialias: true }}
       style={{ position: "absolute", inset: 0, pointerEvents: "none" }}
     >
@@ -826,6 +1089,7 @@ export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
         />
         <AnimatedNarratorModel
           character={character}
+          visualCharacter={visualCharacter}
           metadata={metadata}
           country={cues.countries[0]}
           showcase={showcase}

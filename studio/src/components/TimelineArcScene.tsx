@@ -18,8 +18,8 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
     .filter((milestone) => milestone.date !== undefined)
     .slice(0, 5);
   const count = milestones.length;
-  const firstX = count < 2 ? 380 : 110;
-  const lastX = count < 2 ? 380 : 650;
+  const firstX = count < 2 ? 380 : 90;
+  const lastX = count < 2 ? 380 : 670;
   const reveal = interpolate(frame, [0, Math.min(16, durationFrames)], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
@@ -32,9 +32,9 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
       <div
         style={{
           position: "absolute",
-          top: 545,
-          left: 92,
-          right: 92,
+          top: 184,
+          left: 88,
+          right: 88,
           opacity: motion.opacity,
           transform: `translateY(${(1 - motion.entrance) * 18}px)`,
         }}
@@ -43,7 +43,7 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
           style={{
             color: accentColor,
             fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 17,
+            fontSize: 16,
             fontWeight: 800,
             letterSpacing: 4,
             textTransform: "uppercase",
@@ -54,13 +54,14 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
         </div>
         <div
           style={{
-            marginTop: 22,
-            maxWidth: 850,
+            marginTop: 14,
+            maxWidth: 900,
             color: "#f3f8ff",
             fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 78,
+            fontSize: 70,
             fontWeight: 800,
-            lineHeight: 1,
+            letterSpacing: -2.4,
+            lineHeight: 0.98,
             textShadow: "0 5px 30px rgba(0,0,0,0.75)",
           }}
         >
@@ -68,20 +69,20 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
         </div>
       </div>
       <svg
-        width="760"
-        height="520"
-        viewBox="0 0 760 520"
-        style={{ position: "absolute", top: 835, left: 0, overflow: "visible" }}
+        width="920"
+        height="190"
+        viewBox="0 0 760 190"
+        style={{ position: "absolute", top: 1270, left: 80, overflow: "visible" }}
         aria-hidden
       >
         <path
-          d={`M${firstX} 190 H${lastX}`}
+          d={`M${firstX} 34 H${lastX}`}
           fill="none"
           stroke="rgba(213,229,255,0.25)"
           strokeWidth="2"
         />
         <path
-          d={`M${firstX} 190 H${lastX}`}
+          d={`M${firstX} 34 H${lastX}`}
           fill="none"
           stroke={accentColor}
           strokeWidth="2"
@@ -107,7 +108,7 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
             <g key={`${date}-${index}`}>
               <circle
                 cx={x}
-                cy="190"
+                cy="34"
                 r={active ? 11 : 7}
                 fill={active ? accentColor : "#55534f"}
                 stroke="#e7f2ff"
@@ -115,7 +116,7 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
               />
               <circle
                 cx={x}
-                cy="190"
+                cy="34"
                 r="24"
                 fill="none"
                 stroke={active ? accentColor : "rgba(213,229,255,0.16)"}
@@ -123,7 +124,7 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
               />
               <text
                 x={x}
-                y="252"
+                y="84"
                 textAnchor={anchor}
                 fill={active ? "#f5f2eb" : "#94a3b8"}
                 fontSize="20"
@@ -134,7 +135,7 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
               </text>
               <text
                 x={x}
-                y="290"
+                y="112"
                 textAnchor={anchor}
                 fill="#b9b3a8"
                 fontSize="14"
@@ -148,7 +149,7 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
           );
         })}
         <path
-          d={`M${firstX + (lastX - firstX) * reveal} 152 V228`}
+          d={`M${firstX + (lastX - firstX) * reveal} 12 V56`}
           fill="none"
           stroke="#f5f2eb"
           strokeWidth="1"
@@ -156,7 +157,7 @@ export const TimelineArcScene: React.FC<SceneGraphicProps> = ({
         />
         <circle
           cx={scannerX}
-          cy="190"
+          cy="34"
           r="5"
           fill="#f5f2eb"
           style={{ filter: `drop-shadow(0 0 8px ${accentColor})` }}

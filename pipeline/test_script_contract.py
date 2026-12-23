@@ -9,7 +9,11 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 from pipeline.audio_pipeline import is_highlight_word
-from pipeline.script_contract import renderer_scene_metadata, validate_script_document
+from pipeline.script_contract import (
+    renderer_scene_metadata,
+    validate_script_document,
+    validate_youtube_metadata,
+)
 
 _GENERATOR_SPEC = spec_from_file_location(
     "pipeline._script_generator",
@@ -69,6 +73,7 @@ def valid_script() -> dict[str, object]:
             "highlightWords": ["1812", "Napoleon"],
             "metric": "1812",
             "year": 1812,
+            "hero_prop": {"type": "flag", "label": "FRANCE", "country_code": "FR"},
         }
     ]
     scene_metadata.extend(
@@ -78,6 +83,7 @@ def valid_script() -> dict[str, object]:
             "sceneType": "dossier",
             "factIds": ["F2"],
             "highlightWords": [],
+            "hero_prop": {"type": "globe", "label": "EUROPE"},
         }
         for index in range(2, 11)
     )
@@ -90,6 +96,36 @@ def valid_script() -> dict[str, object]:
         "facts": facts,
         "narration": narration,
         "sceneMetadata": scene_metadata,
+        "visual_theme": {
+            "palette": {
+                "bg_top": "#0b1730",
+                "bg_bottom": "#111b35",
+                "accent_hex": "#d2a44c",
+            },
+            "character": {
+                "preset": "historian",
+                "tie_or_accent_hex": "#d2a44c",
+                "handheld_prop": "document",
+            },
+        },
+    }
+
+
+def valid_youtube_metadata() -> dict[str, object]:
+    return {
+        "title": "Why Napoleon's Russian Campaign Collapsed #Shorts",
+        "description": (
+            "In 1812, Napoleon's invasion reached Moscow before the retreat began. "
+            "The campaign shows how distance and supply lines can change a war. "
+            "#History #Napoleon #Shorts"
+        ),
+        "tags": [
+            "Napoleon",
+            "Russian campaign",
+            "French invasion of Russia",
+            "1812 history",
+            "Napoleonic Wars",
+        ],
     }
 
 
@@ -109,12 +145,34 @@ class FakeClient:
 
 
 class ScriptContractTests(TestCase):
+    def test_youtube_metadata_obeys_title_description_and_tag_requirements(self) -> None:
+        metadata = validate_youtube_metadata(valid_youtube_metadata())
+
+        self.assertLess(len(metadata["title"]), 70)
+        self.assertTrue(metadata["title"].endswith("#Shorts"))
+        self.assertEqual(len(metadata["tags"]), 5)
+
+    def test_youtube_metadata_rejects_long_title(self) -> None:
+        metadata = valid_youtube_metadata()
+        metadata["title"] = f"{'x' * 70} #Shorts"
+
+        with self.assertRaisesRegex(ValueError, "under 70 characters"):
+            validate_youtube_metadata(metadata)
+
     def test_valid_script_document_has_ten_curated_beats(self) -> None:
         validated = validate_script_document(valid_script())
 
         self.assertEqual(len(validated["facts"]), 3)
         self.assertEqual(len(validated["sceneMetadata"]), 10)
         self.assertEqual(validated["sceneMetadata"][0]["metric"], "1812")
+        self.assertEqual(
+            validated["sceneMetadata"][0]["hero_prop"]["country_code"],
+            "FR",
+        )
+        self.assertEqual(
+            validated["visual_theme"]["character"]["preset"],
+            "historian",
+        )
         self.assertEqual(
             validated["character"],
             {"outfit": "history_coat", "pose": "serious"},
@@ -201,8 +259,33 @@ class ScriptContractTests(TestCase):
 
         self.assertEqual(
             set(scene),
-            {"label", "headline", "sceneType", "metric", "year"},
+            {"label", "headline", "sceneType", "metric", "year", "hero_prop"},
         )
+
+    def test_visual_theme_and_scene_props_are_strictly_validated(self) -> None:
+        script = valid_script()
+        script["visual_theme"]["palette"]["accent_hex"] = "gold"
+        with self.assertRaisesRegex(ValueError, "six-digit hex color"):
+            validate_script_document(script)
+
+        script = valid_script()
+        script["sceneMetadata"][0]["hero_prop"] = {
+            "type": "portal",
+            "label": "FRANCE",
+        }
+        with self.assertRaisesRegex(ValueError, "hero_prop.type"):
+            validate_script_document(script)
+
+    def test_generated_scripts_require_visual_theme_and_each_hero_prop(self) -> None:
+        script = valid_script()
+        del script["visual_theme"]
+        with self.assertRaisesRegex(ValueError, "missing required visual_theme"):
+            validate_script_document(script, require_visual_theme=True)
+
+        script = valid_script()
+        del script["sceneMetadata"][0]["hero_prop"]
+        with self.assertRaisesRegex(ValueError, "missing keys: hero_prop"):
+            validate_script_document(script, require_hero_props=True)
 
     def test_validation_does_not_mutate_input_document(self) -> None:
         script = valid_script()
@@ -220,10 +303,17 @@ class ScriptContractTests(TestCase):
             script["topic"],
             {"facts": script["facts"]},
             {"narration": script["narration"]},
-            {"character": script["character"], "sceneMetadata": invalid_scenes},
             {
                 "character": script["character"],
+                "visual_theme": script["visual_theme"],
+                "sceneMetadata": invalid_scenes,
+                **valid_youtube_metadata(),
+            },
+            {
+                "character": script["character"],
+                "visual_theme": script["visual_theme"],
                 "sceneMetadata": script["sceneMetadata"],
+                **valid_youtube_metadata(),
             },
         ]
         client = FakeClient(responses)
@@ -237,6 +327,9 @@ class ScriptContractTests(TestCase):
 
         self.assertEqual(generated["sceneMetadata"][0]["metric"], "1812")
         self.assertEqual(generated["character"], script["character"])
+        self.assertEqual(generated["title"], valid_youtube_metadata()["title"])
+        self.assertEqual(generated["tags"], valid_youtube_metadata()["tags"])
+        self.assertEqual(generated["visual_theme"], script["visual_theme"])
         self.assertEqual(len(client.models.prompts), 5)
         self.assertIn("failed strict validation", client.models.prompts[-1])
         self.assertIn("history_coat", client.models.prompts[-2])

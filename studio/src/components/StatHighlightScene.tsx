@@ -38,55 +38,21 @@ export const StatHighlightScene: React.FC<SceneGraphicProps> = ({
 
   return (
     <div style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-      <svg
-        width="100%"
-        height="100%"
-        viewBox="0 0 1080 1920"
-        preserveAspectRatio="none"
-        style={{ position: "absolute", inset: 0 }}
-        aria-hidden
-      >
-        <circle
-          cx="700"
-          cy="980"
-          r="245"
-          fill="none"
-          stroke="rgba(213,229,255,0.18)"
-          strokeWidth="1"
-        />
-        <circle
-          cx="700"
-          cy="980"
-          r="220"
-          fill="none"
-          stroke={accentColor}
-          strokeWidth="2"
-          strokeDasharray="1560"
-          strokeDashoffset={1560 * (1 - countProgress)}
-          transform="rotate(-90 700 980)"
-          opacity="0.75"
-        />
-        <path
-          d="M90 1280 H990"
-          stroke="rgba(213,229,255,0.22)"
-          strokeWidth="1"
-        />
-      </svg>
       <div
         style={{
           position: "absolute",
-          top: 700,
-          left: 92,
-          right: 92,
+          top: 184,
+          left: 88,
+          right: 88,
           opacity: motion.opacity,
-          transform: `translateY(${(1 - motion.entrance) * 24}px)`,
+          transform: `translateY(${(1 - motion.entrance) * 18}px)`,
         }}
       >
         <div
           style={{
             color: accentColor,
             fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: 800,
             letterSpacing: 4,
             textTransform: "uppercase",
@@ -97,15 +63,31 @@ export const StatHighlightScene: React.FC<SceneGraphicProps> = ({
         </div>
         <div
           style={{
-            marginTop: 24,
+            marginTop: 14,
+            maxWidth: 900,
             color: "#f3f8ff",
             fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 194,
+            fontSize: 70,
             fontWeight: 820,
-            letterSpacing: -7,
-            lineHeight: 1,
+            letterSpacing: -2.4,
+            lineHeight: 0.98,
+            textShadow: "0 5px 32px rgba(0,0,0,0.72)",
+          }}
+        >
+          {metadata.headline}
+        </div>
+        <div
+          style={{
+            marginTop: 54,
+            maxWidth: 820,
+            color: accentColor,
+            fontFamily: "Inter, Helvetica, Arial, sans-serif",
+            fontSize: 128,
+            fontWeight: 820,
+            letterSpacing: -5,
+            lineHeight: 0.95,
             fontVariantNumeric: "tabular-nums",
-            textShadow: "0 6px 40px rgba(0,0,0,0.72)",
+            textShadow: `0 4px 36px ${accentColor}55`,
           }}
         >
           {parsed.prefix}
@@ -114,22 +96,8 @@ export const StatHighlightScene: React.FC<SceneGraphicProps> = ({
         </div>
         <div
           style={{
-            marginTop: 30,
-            maxWidth: 790,
-            color: "#dce8f8",
-            fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 30,
-            fontWeight: 650,
-            lineHeight: 1.2,
-            textShadow: "0 2px 20px rgba(0,0,0,0.8)",
-          }}
-        >
-          {metadata.headline}
-        </div>
-        <div
-          style={{
-            width: 440,
-            marginTop: 44,
+            width: 380,
+            marginTop: 28,
             height: 2,
             background: "rgba(232,228,220,0.2)",
           }}

@@ -28,9 +28,9 @@ export const RouteDiagramScene: React.FC<SceneGraphicProps> = ({
       <div
         style={{
           position: "absolute",
-          top: 545,
-          left: 92,
-          right: 92,
+          top: 184,
+          left: 88,
+          right: 88,
           opacity: motion.opacity,
           transform: `translateY(${(1 - motion.entrance) * 18}px)`,
         }}
@@ -39,7 +39,7 @@ export const RouteDiagramScene: React.FC<SceneGraphicProps> = ({
           style={{
             color: accentColor,
             fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 17,
+            fontSize: 16,
             fontWeight: 800,
             letterSpacing: 4,
             textTransform: "uppercase",
@@ -50,13 +50,14 @@ export const RouteDiagramScene: React.FC<SceneGraphicProps> = ({
         </div>
         <div
           style={{
-            marginTop: 22,
-            maxWidth: 680,
+            marginTop: 14,
+            maxWidth: 900,
             color: "#f3f8ff",
             fontFamily: "Inter, Helvetica, Arial, sans-serif",
-            fontSize: 78,
+            fontSize: 70,
             fontWeight: 800,
-            lineHeight: 1,
+            letterSpacing: -2.4,
+            lineHeight: 0.98,
             textShadow: "0 5px 30px rgba(0,0,0,0.78)",
           }}
         >
@@ -67,7 +68,7 @@ export const RouteDiagramScene: React.FC<SceneGraphicProps> = ({
         width="760"
         height="760"
         viewBox="0 0 760 760"
-        style={{ position: "absolute", top: 690, left: 0, overflow: "visible" }}
+        style={{ position: "absolute", top: 700, left: 330, overflow: "visible" }}
         aria-hidden
       >
           <path
