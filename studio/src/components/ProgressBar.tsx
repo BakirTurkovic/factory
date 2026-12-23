@@ -1,6 +1,5 @@
 import React from "react";
 import { interpolate, useCurrentFrame } from "remotion";
-import { SAFE } from "../constants";
 
 export const ProgressBar: React.FC<{
   durationFrames: number;
@@ -16,12 +15,12 @@ export const ProgressBar: React.FC<{
     <div
       style={{
         position: "absolute",
-        top: SAFE.top - 10,
-        left: SAFE.side,
-        right: SAFE.side,
-        height: 2,
+        top: 0,
+        left: 0,
+        right: 0,
+        height: 1,
         overflow: "hidden",
-        background: "rgba(222,235,255,0.18)",
+        background: "rgba(222,235,255,0.1)",
         pointerEvents: "none",
       }}
     >
@@ -30,7 +29,7 @@ export const ProgressBar: React.FC<{
           width: `${progress}%`,
           height: "100%",
           background: accentColor,
-          boxShadow: `0 0 14px ${accentColor}bb`,
+          boxShadow: `0 0 6px ${accentColor}88`,
         }}
       />
     </div>

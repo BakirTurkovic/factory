@@ -208,6 +208,39 @@ const easeOut = (value: number): number => {
   return 1 - (1 - progress) ** 3;
 };
 
+export const getNarratorStageMark = (
+  sceneIndex: number,
+  metadata: DocumentarySceneMetadata,
+  showcase: boolean,
+): number => {
+  if (showcase) return sceneIndex % 2 === 0 ? -0.72 : -0.12;
+  if (
+    metadata.sceneType === "stat" ||
+    metadata.sceneType === "route" ||
+    metadata.sceneType === "timeline"
+  ) {
+    return sceneIndex % 2 === 0 ? 0.76 : 0.16;
+  }
+  return [-0.72, 0.08, 0.76][sceneIndex % 3];
+};
+
+export const getNarratorStagePosition = (
+  sceneIndex: number,
+  sceneFrame: number,
+  fps: number,
+  metadata: DocumentarySceneMetadata,
+  showcase: boolean,
+): number => {
+  const targetX = getNarratorStageMark(sceneIndex, metadata, showcase);
+  const previousX =
+    sceneIndex === 0
+      ? 1.55
+      : getNarratorStageMark(sceneIndex - 1, metadata, showcase);
+  const travelFrames = Math.max(1, Math.round(fps * 0.82));
+  const travel = easeOut(sceneFrame / travelFrames);
+  return previousX + (targetX - previousX) * travel;
+};
+
 const Arm: React.FC<{
   side: -1 | 1;
   shoulderRotation: number;
@@ -279,41 +312,63 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
   const outfit = OUTFITS[character.outfit];
   const isIntro = sceneIndex === 0;
   const isFinale = sceneIndex === sceneCount - 1;
-  const entrance = easeOut(sceneFrame / 28);
-  const walk = isIntro ? 1 - easeOut(sceneFrame / 28) : 0;
   const wave = isIntro
-    ? easeOut(sceneFrame / 10) *
-      (1 - easeOut((sceneFrame - fps * 2) / 14))
+    ? easeOut(sceneFrame / Math.max(1, fps * 0.35)) *
+      (1 - easeOut((sceneFrame - fps * 1.35) / Math.max(1, fps * 0.3)))
     : 0;
   const presenting =
     metadata.sceneType === "stat" ||
     metadata.sceneType === "route" ||
     metadata.sceneType === "timeline" ||
     showcase;
-  const gesture = presenting ? easeOut((sceneFrame + 1) / 18) : 0;
   const finale = isFinale ? easeOut(sceneFrame / 30) : 0;
-  const bob = Math.sin(frame * 0.12) * 0.018 + energy * 0.025;
-  const sway = Math.sin(frame * 0.055) * 0.035;
-  const x = isIntro ? 1.55 - entrance * 0.78 : 0.78;
+  const time = frame / fps;
+  const localTime = sceneFrame / fps;
+  const stageX = getNarratorStagePosition(
+    sceneIndex,
+    sceneFrame,
+    fps,
+    metadata,
+    showcase,
+  );
+  const targetX = showcase ? 0.72 : presenting ? -0.2 : 0.2;
+  const targetYaw = Math.atan2(targetX - stageX, 1.2);
+  const glance = 0.5 - Math.cos((localTime * Math.PI) / 2.2) * 0.5;
+  const introTurn = isIntro
+    ? Math.sin(Math.min(1, localTime / 1.15) * Math.PI) * 0.38
+    : 0;
+  const bodyYaw = targetYaw * (0.18 + glance * 0.82) + introTurn;
+  const beat = Math.max(
+    0,
+    Math.sin(localTime * Math.PI * 1.25 + sceneIndex * 0.9),
+  ) ** 6;
+  const bob = Math.sin(time * Math.PI * 0.56) * 0.016 + energy * 0.02;
+  const sway = Math.sin(localTime * Math.PI * 0.72 + sceneIndex) * 0.035;
+  const movementDuration = Math.max(1, fps * 0.82);
+  const walking = 1 - easeOut(sceneFrame / movementDuration);
   const depth = 0.1 - finale * 0.45;
   const rightShoulder =
-    wave * (0.95 + Math.sin(sceneFrame / 3) * 0.12) +
-    finale * 0.55 +
+    wave * (0.95 + Math.sin(localTime * Math.PI * 7) * 0.12) +
+    (0.16 + beat * 0.3) +
+    finale * 0.42 +
     sway;
   const leftShoulder =
-    -gesture * (0.72 + (character.pose === "analytical" ? 0.2 : 0)) +
-    (character.pose === "explaining" ? Math.sin(frame * 0.09) * 0.08 : 0) +
+    -(presenting ? 0.36 : 0.2) -
+    beat * (presenting ? 0.56 : 0.3) -
+    (character.pose === "analytical" ? 0.12 : 0) +
+    (character.pose === "explaining" ? Math.sin(localTime * Math.PI * 1.1) * 0.13 : 0) +
     sway;
-  const rightElbow = -wave * 0.55 - finale * 0.25;
-  const leftElbow = gesture * 0.25;
-  const leftLeg = Math.sin(sceneFrame * 0.34) * 0.38 * walk;
-  const rightLeg = -Math.sin(sceneFrame * 0.34) * 0.38 * walk;
+  const rightElbow = -wave * 0.55 - beat * 0.18 - finale * 0.2;
+  const leftElbow = (presenting ? 0.18 : 0.08) + beat * 0.28;
+  const step = Math.sin(localTime * Math.PI * 3.2);
+  const leftLeg = step * 0.34 * walking + Math.sin(localTime * Math.PI * 0.7) * 0.025;
+  const rightLeg = -step * 0.34 * walking - Math.sin(localTime * Math.PI * 0.7) * 0.025;
   const characterScale = 0.37 + finale * 0.025;
 
   return (
     <group
-      position={[x, -1.38 + bob, depth]}
-      rotation={[0, isIntro ? 0.78 - entrance * 0.96 : -0.16, 0]}
+      position={[stageX + Math.sin(localTime * 1.1) * 0.018, -1.33 + bob, depth]}
+      rotation={[0, bodyYaw, sway * 0.28]}
       scale={characterScale}
     >
       <Leg side={-1} swing={leftLeg} jacketColor={outfit.jacket} />
@@ -380,7 +435,14 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
         cuffColor={outfit.shirt}
       />
 
-      <group position={[0, 2.45, 0]} rotation={[0, Math.sin(frame * 0.035) * 0.08, 0]}>
+      <group
+        position={[0, 2.45, 0]}
+        rotation={[
+          Math.sin(localTime * Math.PI * 1.7 + sceneIndex) * 0.035 + beat * 0.09,
+          -bodyYaw * 0.24 + Math.sin(localTime * Math.PI * 0.42) * 0.08,
+          Math.sin(localTime * Math.PI * 0.52) * 0.025,
+        ]}
+      >
         <mesh scale={[0.42, 0.49, 0.36]}>
           <sphereGeometry args={[1, 20, 16]} />
           <meshStandardMaterial color="#d99a76" roughness={0.82} />

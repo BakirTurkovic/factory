@@ -14,6 +14,7 @@ import { HEIGHT, WIDTH } from "../constants";
 import {
   AnimatedNarratorModel,
   getCountryFlagTexture,
+  getNarratorStagePosition,
   type CountryCode,
 } from "./NarratorCharacter";
 import type { SceneTheme } from "./sceneTheme";
@@ -110,14 +111,19 @@ const CameraRig: React.FC<{
   return null;
 };
 
-const StageFloor: React.FC<{ theme: SceneTheme; energy: number }> = ({
+const StageFloor: React.FC<{
+  theme: SceneTheme;
+  energy: number;
+  positionX: number;
+}> = ({
   theme,
   energy,
+  positionX,
 }) => {
   const grid = useMemo(() => {
     const helper = new GridHelper(22, 44, new Color(theme.grid), new Color(theme.grid));
     helper.material.transparent = true;
-    helper.material.opacity = 0.2;
+    helper.material.opacity = 0.13;
     return helper;
   }, [theme.grid]);
 
@@ -134,26 +140,36 @@ const StageFloor: React.FC<{ theme: SceneTheme; energy: number }> = ({
         />
       </mesh>
       <primitive object={grid} position={[0, -1.34, -1.2]} />
-      <mesh position={[0.78, -1.31, 0.06]} rotation={[-Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.6, 0.68, 0.09, 48]} />
-        <meshStandardMaterial
-          color="#1a2944"
-          roughness={0.38}
-          metalness={0.58}
-          emissive={theme.accent}
-          emissiveIntensity={0.08 + energy * 0.1}
-        />
-      </mesh>
-      <mesh position={[0.78, -1.235, 0.06]} rotation={[-Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.52, 0.014, 6, 48]} />
-        <meshStandardMaterial
-          color={theme.accent}
-          emissive={theme.accent}
-          emissiveIntensity={0.9 + energy * 0.8}
-          metalness={0.62}
-          roughness={0.28}
-        />
-      </mesh>
+      <group position={[positionX, 0, 0.06]}>
+        <mesh position={[0, -1.345, 0]}>
+          <cylinderGeometry args={[0.53, 0.61, 0.07, 64]} />
+          <meshStandardMaterial
+            color="#1b2b42"
+            roughness={0.34}
+            metalness={0.72}
+            emissive={theme.glow}
+            emissiveIntensity={0.04 + energy * 0.05}
+          />
+        </mesh>
+        <mesh position={[0, -1.298, 0]}>
+          <cylinderGeometry args={[0.48, 0.53, 0.025, 64]} />
+          <meshStandardMaterial
+            color="#34445a"
+            roughness={0.3}
+            metalness={0.78}
+          />
+        </mesh>
+        <mesh position={[0, -1.281, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.48, 0.012, 6, 64]} />
+          <meshStandardMaterial
+            color={theme.accent}
+            emissive={theme.accent}
+            emissiveIntensity={0.52 + energy * 0.38}
+            metalness={0.72}
+            roughness={0.24}
+          />
+        </mesh>
+      </group>
     </>
   );
 };
@@ -171,9 +187,13 @@ const AnimatedBars: React.FC<{
   const x = [-1.34, -1.02, -0.7, -0.38, -0.06];
 
   return (
-    <group position={[0, -0.82, -0.22]} rotation={[0.05, 0.12, -0.04]}>
+    <group
+      position={[1.35, -1.12, -0.22]}
+      rotation={[0.05, 0.12, -0.04]}
+      scale={[1, 0.78, 1]}
+    >
       <mesh position={[-0.7, 0, 0]}>
-        <boxGeometry args={[1.8, 0.045, 0.28]} />
+        <boxGeometry args={[1.5, 0.045, 0.28]} />
         <meshStandardMaterial
           color="#9ab4d6"
           emissive={theme.secondary}
@@ -209,7 +229,7 @@ const AnimatedBars: React.FC<{
         );
       })}
       <mesh position={[-0.7, 0.05, 0.2]}>
-        <boxGeometry args={[1.85, 0.012, 0.012]} />
+        <boxGeometry args={[1.5, 0.012, 0.012]} />
         <meshStandardMaterial
           color={theme.accent}
           emissive={theme.accent}
@@ -236,7 +256,7 @@ const RotatingGlobe: React.FC<{ frame: number; theme: SceneTheme }> = ({
   frame,
   theme,
 }) => (
-  <group position={[-0.85, 0.06, -0.62]} rotation={[0.12, frame * 0.012, -0.08]}>
+  <group position={[0.28, -0.8, -0.62]} rotation={[0.12, frame * 0.012, -0.08]}>
     <mesh>
       <icosahedronGeometry args={[0.68, 2]} />
       <meshStandardMaterial
@@ -290,7 +310,7 @@ const CoinStack: React.FC<{ frame: number; theme: SceneTheme }> = ({
   frame,
   theme,
 }) => (
-  <group position={[-0.88, -0.42, -0.38]} rotation={[0.08, frame * 0.006, -0.12]} scale={0.78}>
+  <group position={[-0.88, -0.9, -0.38]} rotation={[0.08, frame * 0.006, -0.12]} scale={0.56}>
     {[0, 1, 2].map((index) => (
       <group key={index} position={[index === 1 ? 0.42 : 0, index * 0.13, index === 2 ? -0.26 : 0]}>
         <mesh rotation={[Math.PI / 2, 0.12, 0]}>
@@ -387,9 +407,9 @@ const CurrencyTokens: React.FC<{
 }> = ({ currencies, frame, theme }) => {
   const entrance = easeOut(frame / 18);
   const spacing = currencies.length > 1
-    ? Math.min(0.74, 1.8 / (currencies.length - 1))
+    ? Math.min(0.25, 1 / (currencies.length - 1))
     : 0;
-  const firstX = -0.55 - (spacing * (currencies.length - 1)) / 2;
+  const firstX = 0.82 - (spacing * (currencies.length - 1)) / 2;
 
   return (
     <>
@@ -404,7 +424,7 @@ const CurrencyTokens: React.FC<{
             key={currency}
             position={[
               firstX + spacing * index,
-              0.92 + float,
+              -0.5 + float,
               0.35 + index * 0.04,
             ]}
             rotation={[0.08, yaw, -0.05]}
@@ -456,10 +476,10 @@ const CountryFlag: React.FC<{
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
-  const spacing = count > 1 ? Math.min(0.58, 1.8 / (count - 1)) : 0;
-  const x = -1.15 + spacing * index;
+  const spacing = count > 1 ? Math.min(0.22, 0.88 / (count - 1)) : 0;
+  const x = count > 1 ? 0.02 + spacing * index : 0.46;
   const arc = count > 1 ? Math.sin((index / (count - 1)) * Math.PI) : 0.18;
-  const y = 0.78 + arc * 0.28 + Math.sin(frame * 0.08 + index) * 0.045;
+  const y = -0.5 + arc * 0.16 + Math.sin(frame * 0.08 + index) * 0.025;
   const entrance = easeOut(frame / 14);
 
   return (
@@ -507,7 +527,7 @@ const AtomModel: React.FC<{ frame: number; theme: SceneTheme }> = ({
   frame,
   theme,
 }) => (
-  <group position={[-0.82, 0.04, -0.35]} rotation={[0.18, frame * 0.009, -0.12]}>
+  <group position={[-0.82, -0.52, -0.35]} rotation={[0.18, frame * 0.009, -0.12]}>
     <mesh>
       <icosahedronGeometry args={[0.24, 2]} />
       <meshStandardMaterial
@@ -553,7 +573,7 @@ const FloatingBlocks: React.FC<{ frame: number; theme: SceneTheme }> = ({
   ];
 
   return (
-    <group>
+    <group position={[0, -0.45, 0]}>
       {blocks.map((block, index) => (
         <mesh
           key={index}
@@ -589,7 +609,7 @@ const TimelineNodes: React.FC<{ frame: number; theme: SceneTheme }> = ({
   const nodes = [-1.34, -0.94, -0.54, -0.14];
   const reveal = easeOut(frame / 20);
   return (
-    <group position={[0, -0.14, -0.55]} rotation={[0.08, -0.14, 0.1]}>
+    <group position={[0, -0.56, -0.55]} rotation={[0.08, -0.14, 0.1]}>
       <mesh position={[-0.74, 0, 0]}>
         <boxGeometry args={[1.42, 0.018, 0.018]} />
         <meshStandardMaterial
@@ -624,26 +644,28 @@ const BackgroundPrimitives: React.FC<{
   const accents = [theme.secondary, theme.accent, "#90a8ff"];
   return (
     <group>
-      {Array.from({ length: 8 }, (_, index) => {
-        const angle = index * 2.4 + frame * 0.002;
+      {Array.from({ length: 6 }, (_, index) => {
+        const angle = index * 2.4 + frame * 0.0014;
         return (
           <mesh
             key={index}
             position={[
-              Math.sin(angle) * (1.7 + (index % 2) * 0.3),
-              -0.2 + Math.cos(angle * 1.6) * 1.5,
-              -2.6 - (index % 3) * 0.65,
+              Math.sin(angle) * (1.55 + (index % 2) * 0.35),
+              -0.25 + Math.cos(angle * 1.6) * 1.25,
+              -2.8 - (index % 3) * 0.7,
             ]}
             rotation={[angle * 0.4, angle, angle * 0.3]}
-            scale={0.035 + (index % 3) * 0.02}
+            scale={0.025 + (index % 3) * 0.012}
           >
             <icosahedronGeometry args={[1, 0]} />
             <meshStandardMaterial
               color={accents[index % accents.length]}
               emissive={accents[index % accents.length]}
-              emissiveIntensity={0.8}
+              emissiveIntensity={0.48}
               metalness={0.8}
               roughness={0.24}
+              transparent
+              opacity={0.54}
             />
           </mesh>
         );
@@ -723,21 +745,21 @@ const StageLighting: React.FC<{ theme: SceneTheme; energy: number }> = ({
   energy,
 }) => (
   <>
-    <ambientLight intensity={0.72} color="#cddaff" />
+    <ambientLight intensity={0.62} color="#cddaff" />
     <directionalLight
       position={[-3, 5, 5]}
-      intensity={2.2}
+      intensity={2}
       color="#eaf7ff"
     />
     <pointLight
       position={[3, 1.4, 3]}
-      intensity={1.05 + energy * 0.65}
+      intensity={0.82 + energy * 0.5}
       distance={8}
       color={theme.secondary}
     />
     <pointLight
       position={[-1.4, 3.2, -3.4]}
-      intensity={1.35 + energy * 0.6}
+      intensity={1.08 + energy * 0.46}
       distance={9}
       color={theme.accent}
     />
@@ -745,7 +767,7 @@ const StageLighting: React.FC<{ theme: SceneTheme; energy: number }> = ({
       position={[0, 6, 3]}
       angle={0.72}
       penumbra={0.8}
-      intensity={1.6}
+      intensity={1.4}
       color="#f6fbff"
     />
   </>
@@ -766,6 +788,14 @@ export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
     cueText,
   } = props;
   const cues = useMemo(() => parseSceneCues(cueText), [cueText]);
+  const showcase = cues.countries.length > 0 || cues.currencies.length > 0;
+  const narratorX = getNarratorStagePosition(
+    sceneIndex,
+    sceneFrame,
+    fps,
+    metadata,
+    showcase,
+  );
 
   return (
     <ThreeCanvas
@@ -785,7 +815,7 @@ export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
           durationFrames={durationFrames}
         />
         <StageLighting theme={theme} energy={energy} />
-        <StageFloor theme={theme} energy={energy} />
+        <StageFloor theme={theme} energy={energy} positionX={narratorX} />
         <BackgroundPrimitives frame={frame} theme={theme} />
         <SceneObjects
           frame={sceneFrame}
@@ -798,7 +828,7 @@ export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
           character={character}
           metadata={metadata}
           country={cues.countries[0]}
-          showcase={cues.countries.length > 0 || cues.currencies.length > 0}
+          showcase={showcase}
           frame={frame}
           sceneFrame={sceneFrame}
           sceneIndex={sceneIndex}

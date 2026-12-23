@@ -9,20 +9,29 @@ const isNumericOrYear = (word: string): boolean =>
 export const KineticCaption: React.FC<{
   captions: Caption[];
   accentColor: string;
-}> = ({ captions, accentColor }) => {
+  sceneStartFrame: number;
+  sceneEndFrame: number;
+}> = ({ captions, accentColor, sceneStartFrame, sceneEndFrame }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const activeIndex = captions.findIndex(
-    (caption) => frame >= caption.startFrame && frame < caption.endFrame,
+  const sceneCaptions = captions.filter(
+    (caption) =>
+      caption.startFrame < sceneEndFrame &&
+      caption.endFrame > sceneStartFrame,
+  );
+  const activeIndex = sceneCaptions.findIndex(
+    (caption) =>
+      frame >= Math.max(caption.startFrame, sceneStartFrame) &&
+      frame < Math.min(caption.endFrame, sceneEndFrame),
   );
   if (activeIndex < 0) return null;
 
-  const groupSize = Math.min(4, captions.length);
+  const groupSize = Math.min(4, sceneCaptions.length);
   const firstIndex = Math.min(
     Math.max(0, activeIndex - 1),
-    Math.max(0, captions.length - groupSize),
+    Math.max(0, sceneCaptions.length - groupSize),
   );
-  const visible = captions.slice(firstIndex, firstIndex + groupSize);
+  const visible = sceneCaptions.slice(firstIndex, firstIndex + groupSize);
 
   return (
     <div
@@ -41,16 +50,16 @@ export const KineticCaption: React.FC<{
       <div
         style={{
           display: "flex",
-          flexWrap: "wrap",
+          flexWrap: "nowrap",
           alignItems: "center",
           justifyContent: "center",
           columnGap: 16,
-          rowGap: 4,
-          maxWidth: 940,
+          maxWidth: 920,
+          whiteSpace: "nowrap",
           textAlign: "center",
           textTransform: "uppercase",
           fontFamily: "Inter, Helvetica, Arial, sans-serif",
-          fontSize: 46,
+          fontSize: 42,
           fontWeight: 720,
           lineHeight: 1.05,
           letterSpacing: 0.2,
@@ -61,7 +70,10 @@ export const KineticCaption: React.FC<{
           const captionIndex = firstIndex + index;
           const isActive = captionIndex === activeIndex;
           const pop = spring({
-            frame: Math.max(0, frame - caption.startFrame),
+            frame: Math.max(
+              0,
+              frame - Math.max(caption.startFrame, sceneStartFrame),
+            ),
             fps,
             durationInFrames: 7,
             config: { damping: 16, stiffness: 170, mass: 0.55 },
@@ -72,6 +84,7 @@ export const KineticCaption: React.FC<{
             <span
               key={`${caption.startFrame}-${caption.word}`}
               style={{
+                whiteSpace: "nowrap",
                 color: isActive ? accentColor : "#f3f8ff",
                 opacity: isActive ? 1 : emphasis ? 0.82 : 0.68,
                 transform: `translateY(${isActive ? (1 - pop) * 5 : 0}px) scale(${isActive ? 0.98 + pop * 0.02 : 1})`,
