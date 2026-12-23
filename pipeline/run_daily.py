@@ -22,16 +22,18 @@ def run(cmd):
     print(f"> {' '.join(cmd)}", flush=True)
     subprocess.run(cmd, cwd=ROOT, check=True)
 
-# 1. Generisi skriptu sa gemini-3.5-flash-lite (do 3 pokusaja zbog povremenih 503 gresaka)
-for attempt in range(1, 4):
+# 1. Generisi skriptu sa backoff retry-em za privremene 503 greske
+delays = [20, 40, 60, 90, 120]
+for attempt in range(1, len(delays) + 2):
     try:
         run([sys.executable, "pipeline/1_generate_script.py", "--auto-wiki", "--model", "gemini-3.5-flash-lite"])
         break
     except subprocess.CalledProcessError:
-        if attempt == 3:
+        if attempt > len(delays):
             raise
-        print(f"Pokusaj {attempt} nije uspio, cekam 30s pa pokusavam ponovo...", flush=True)
-        time.sleep(30)
+        wait = delays[attempt - 1]
+        print(f"Pokusaj {attempt} nije uspio (503/high demand), cekam {wait}s...", flush=True)
+        time.sleep(wait)
 
 # 2. Render, QA i javni upload
 run([sys.executable, "pipeline/run_mvp.py", "--script-json", "temp/script.json"])
