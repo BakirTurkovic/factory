@@ -1,9 +1,12 @@
 """Strict, API-independent validation for generated documentary scripts."""
 from __future__ import annotations
 
+import logging
 import re
 from typing import Literal, NotRequired, TypeGuard, TypedDict
 from urllib.parse import urlparse
+
+LOGGER = logging.getLogger(__name__)
 
 SCENE_TYPES = {"dossier", "timeline", "stat", "route", "quote"}
 EXPECTED_SCENE_COUNT = 10
@@ -117,7 +120,7 @@ class DirectorScene(TypedDict):
     hero_prop: NotRequired[HeroProp]
     metric: NotRequired[str]
     year: NotRequired[int | str]
-    date: NotRequired[str]
+    date: NotRequired[str | None]
 
 
 class ScriptDocument(TypedDict):
@@ -589,23 +592,34 @@ def _validate_scene_metadata(
             ):
                 raise ValueError(f"{path}.year must appear in a mapped fact")
             normalized_scene["year"] = year
-        date = scene.get("date")
-        if date is not None:
-            date_text = _string(date, f"{path}.date")
-            date_tokens = {
-                token.casefold()
-                for token in re.findall(r"[\w'-]+", date_text)
-                if len(token) > 1
-            }
-            if not fact_ids or not any(
-                date_tokens.intersection(
+        if "date" in scene:
+            date = scene["date"]
+            if date is None:
+                normalized_scene["date"] = None
+            else:
+                date_text = _string(date, f"{path}.date")
+                date_tokens = {
                     token.casefold()
-                    for token in re.findall(r"[\w'-]+", facts_by_id[fact_id]["claim"])
-                )
-                for fact_id in fact_ids
-            ):
-                raise ValueError(f"{path}.date must be supported by a mapped fact")
-            normalized_scene["date"] = date_text
+                    for token in re.findall(r"[\w'-]+", date_text)
+                    if len(token) > 1
+                }
+                if not fact_ids or not any(
+                    date_tokens.intersection(
+                        token.casefold()
+                        for token in re.findall(
+                            r"[\w'-]+", facts_by_id[fact_id]["claim"]
+                        )
+                    )
+                    for fact_id in fact_ids
+                ):
+                    LOGGER.warning(
+                        "%s.date=%r is unsupported by mapped facts; clearing it",
+                        path,
+                        date_text,
+                    )
+                    normalized_scene["date"] = None
+                else:
+                    normalized_scene["date"] = date_text
         scenes.append(normalized_scene)
     return scenes
 
@@ -670,7 +684,11 @@ def renderer_scene_metadata(scenes: list[DirectorScene]) -> list[dict[str, objec
         "label", "headline", "sceneType", "metric", "year", "date", "hero_prop",
     }
     return [
-        {key: value for key, value in scene.items() if key in renderer_fields}
+        {
+            key: value
+            for key, value in scene.items()
+            if key in renderer_fields and value is not None
+        }
         for scene in scenes
     ]
 

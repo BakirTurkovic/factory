@@ -229,6 +229,20 @@ class ScriptContractTests(TestCase):
         with self.assertRaisesRegex(ValueError, "numeric value in a mapped fact"):
             validate_script_document(script)
 
+    def test_unsupported_scene_date_warns_and_is_cleared(self) -> None:
+        script = valid_script()
+        scenes = script["sceneMetadata"]
+        self.assertIsInstance(scenes, list)
+        scenes[1]["date"] = "December 1812"
+
+        with self.assertLogs("pipeline.script_contract", level="WARNING") as logged:
+            validated = validate_script_document(script)
+
+        self.assertIsNone(validated["sceneMetadata"][1]["date"])
+        self.assertIn("is unsupported by mapped facts; clearing it", logged.output[0])
+        renderer_scene = renderer_scene_metadata(validated["sceneMetadata"])[1]
+        self.assertNotIn("date", renderer_scene)
+
     def test_highlight_words_must_come_from_narration(self) -> None:
         script = valid_script()
         scenes = script["sceneMetadata"]
@@ -334,3 +348,80 @@ class ScriptContractTests(TestCase):
         self.assertIn("failed strict validation", client.models.prompts[-1])
         self.assertIn("history_coat", client.models.prompts[-2])
         self.assertIn("editorial_casual", client.models.prompts[-2])
+
+    def test_writer_gets_one_correction_for_missing_fact_mapping(self) -> None:
+        script = valid_script()
+        invalid_narration = deepcopy(script["narration"])
+        invalid_narration[1] = {
+            "sentence": "The French entered Moscow in December 1812.",
+            "factual": True,
+            "factIds": [],
+        }
+        director_response = {
+            "character": script["character"],
+            "visual_theme": script["visual_theme"],
+            "sceneMetadata": script["sceneMetadata"],
+            **valid_youtube_metadata(),
+        }
+        client = FakeClient(
+            [
+                script["topic"],
+                {"facts": script["facts"]},
+                {"narration": invalid_narration},
+                {"narration": script["narration"]},
+                director_response,
+            ]
+        )
+
+        generated = _GENERATOR.generate_script(
+            client,
+            "test-model",
+            "documentary style guide",
+            [],
+        )
+
+        self.assertEqual(generated["narration"], script["narration"])
+        self.assertEqual(len(client.models.prompts), 5)
+        self.assertIn("Validation issue", client.models.prompts[3])
+        self.assertIn("has no mapped fact id", client.models.prompts[3])
+        self.assertIn("unsupported detail", client.models.prompts[3])
+
+    def test_malformed_writer_correction_drops_only_unmapped_nonopening_sentence(
+        self,
+    ) -> None:
+        script = valid_script()
+        invalid_narration = deepcopy(script["narration"])
+        invalid_narration[1] = {
+            "sentence": "The French entered Moscow in December 1812.",
+            "factual": True,
+            "factIds": [],
+        }
+        director_response = {
+            "character": script["character"],
+            "visual_theme": script["visual_theme"],
+            "sceneMetadata": script["sceneMetadata"],
+            **valid_youtube_metadata(),
+        }
+        client = FakeClient(
+            [
+                script["topic"],
+                {"facts": script["facts"]},
+                {"narration": invalid_narration},
+                [],
+                director_response,
+            ]
+        )
+
+        with self.assertLogs("pipeline._script_generator", level="WARNING") as logged:
+            generated = _GENERATOR.generate_script(
+                client,
+                "test-model",
+                "documentary style guide",
+                [],
+            )
+
+        self.assertEqual(
+            generated["narration"],
+            [script["narration"][0], script["narration"][2]],
+        )
+        self.assertIn("dropping this non-opening sentence", logged.output[-1])

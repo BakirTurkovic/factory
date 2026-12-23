@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import re
 import sys
@@ -51,6 +52,7 @@ TOPIC_QUEUE_PATH = Path(__file__).with_name("topics.json")
 DEFAULT_OUTPUT_PATH = ROOT / "temp" / "script.json"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
 WIKIPEDIA_ON_THIS_DAY_URL = "https://en.wikipedia.org/api/rest_v1/feed/onthisday/events"
+LOGGER = logging.getLogger(__name__)
 
 
 class TopicQueueEntry(TypedDict):
@@ -370,6 +372,114 @@ Use the strategist's hook verbatim as the first sentence. Do not invent claims o
 mention facts absent from the supplied list. Aim for 105-135 spoken words."""
 
 
+def _writer_correction_prompt(
+    topic: ScriptTopic,
+    facts: list[ScriptFact],
+    narration: object,
+    validation_error: ValueError,
+) -> str:
+    return f"""You are correcting a Writer response that failed fact-ID validation.
+Use only these verified facts:
+{json.dumps(facts, ensure_ascii=False)}
+
+Topic and exact opening hook:
+{json.dumps(topic, ensure_ascii=False)}
+
+Previous narration:
+{json.dumps(narration, ensure_ascii=False)}
+
+Validation issue:
+{validation_error}
+
+Return only JSON with exactly one key, "narration", containing ordered sentence objects.
+Each object has exactly "sentence", "factual", and "factIds".
+For each factual sentence, use only IDs whose supplied claims directly support it.
+If a minor number, date, or name is not supported, rewrite that sentence without the
+unsupported detail; do not invent facts or citations. Keep the opening hook verbatim
+and map it to its supporting fact. Preserve the narration's meaning and length."""
+
+
+def _is_fact_mapping_error(error: ValueError) -> bool:
+    message = str(error)
+    return any(
+        detail in message
+        for detail in (
+            "mapped fact id",
+            "map to at least one fact id",
+            "references unknown facts",
+            "must not repeat fact ids",
+            "marked non-factual",
+        )
+    )
+
+
+def _validate_narration_dropping_unmapped(
+    narration: object,
+    facts: list[ScriptFact],
+    hook: str,
+) -> list[NarrationSentence]:
+    if not isinstance(narration, list):
+        return validate_narration(narration, facts, hook)
+
+    remaining = list(narration)
+    while True:
+        try:
+            return validate_narration(remaining, facts, hook)
+        except ValueError as error:
+            match = re.match(r"narration\[(\d+)\]", str(error))
+            if not _is_fact_mapping_error(error) or match is None:
+                raise
+            index = int(match.group(1))
+            if index == 0:
+                raise
+            LOGGER.warning(
+                "%s; dropping this non-opening sentence to preserve sourced narration",
+                error,
+            )
+            del remaining[index]
+
+
+def _validate_narration_with_correction(
+    client: Client,
+    model: str,
+    topic: ScriptTopic,
+    facts: list[ScriptFact],
+    narration: object,
+) -> list[NarrationSentence]:
+    try:
+        return validate_narration(narration, facts, topic["hook"])
+    except ValueError as error:
+        if not _is_fact_mapping_error(error):
+            raise
+        try:
+            correction_response = _response_object(
+                _generate_json(
+                    client,
+                    model,
+                    "Writer correction",
+                    _writer_correction_prompt(topic, facts, narration, error),
+                ),
+                "Writer correction",
+                {"narration"},
+            )
+            return validate_narration(
+                correction_response["narration"],
+                facts,
+                topic["hook"],
+            )
+        except ValueError as correction_error:
+            LOGGER.warning(
+                "Writer correction failed validation (%s); dropping only unmapped "
+                "non-opening sentences if needed",
+                correction_error,
+            )
+            return _validate_narration_dropping_unmapped(
+                narration,
+                facts,
+                topic["hook"],
+            )
+
+
 def _director_prompt(
     topic: ScriptTopic,
     facts: list[ScriptFact],
@@ -470,7 +580,13 @@ def generate_script(
         "Writer",
         {"narration"},
     )
-    narration = validate_narration(writer_response["narration"], facts, topic["hook"])
+    narration = _validate_narration_with_correction(
+        client,
+        model,
+        topic,
+        facts,
+        writer_response["narration"],
+    )
 
     director_prompt = _director_prompt(topic, facts, narration)
     previous_error: ValueError | None = None
