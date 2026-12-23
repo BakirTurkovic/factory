@@ -222,6 +222,34 @@ export const Reel: React.FC<ReelProps> = ({
       ? completeMetadata[activeSceneIndex]
       : DEFAULT_SCENE_METADATA;
   const activeTheme = getSceneTheme(timeline.meta.title, activeMetadata);
+  const sceneCueText = useMemo(() => {
+    if (!activeScene) {
+      return `${timeline.meta.title} ${activeMetadata.label} ${activeMetadata.headline}`;
+    }
+
+    const sceneEnd = activeScene.startFrame + activeScene.durationFrames;
+    const narration = timeline.captions
+      .filter(
+        (caption) =>
+          caption.startFrame < sceneEnd &&
+          caption.endFrame > activeScene.startFrame,
+      )
+      .map((caption) => caption.word)
+      .join(" ");
+
+    return [
+      timeline.meta.title,
+      activeMetadata.label,
+      activeMetadata.headline,
+      activeMetadata.metric ?? "",
+      activeMetadata.year ?? "",
+      activeMetadata.date ?? "",
+      narration,
+      activeScene.layout,
+      activeScene.visual.ref,
+      activeScene.overlay ?? "",
+    ].join(" ");
+  }, [activeMetadata, activeScene, timeline.captions, timeline.meta.title]);
   return (
     <AbsoluteFill style={{ backgroundColor: activeTheme.background, overflow: "hidden" }}>
       <DocumentaryAtmosphere frame={frame} energy={energy} theme={activeTheme} />
@@ -243,6 +271,7 @@ export const Reel: React.FC<ReelProps> = ({
             energy={energy}
             fps={fps}
             theme={activeTheme}
+            cueText={sceneCueText}
           />
         )}
         {timeline.scenes.map((scene, index) => {

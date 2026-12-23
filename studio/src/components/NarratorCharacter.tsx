@@ -1,39 +1,128 @@
-import React, { useEffect, useLayoutEffect, useMemo } from "react";
-import { useLoader } from "@react-three/fiber";
+import React from "react";
 import {
-  AnimationMixer,
-  BoxGeometry,
-  ConeGeometry,
+  CanvasTexture,
   CylinderGeometry,
-  LoopRepeat,
-  Mesh,
+  DoubleSide,
+  ExtrudeGeometry,
   MeshStandardMaterial,
-  Object3D,
+  Shape,
+  ShapeGeometry,
   SphereGeometry,
-  Vector3,
-  type AnimationAction,
-  type AnimationClip,
-  type BufferGeometry,
-  type Material,
+  SRGBColorSpace,
 } from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { clone } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { staticFile } from "remotion";
-import type { DocumentarySceneMetadata, NarratorCharacter as NarratorCharacterData } from "../types";
+import type {
+  DocumentarySceneMetadata,
+  NarratorCharacter as NarratorCharacterData,
+} from "../types";
 
-const MODEL_FILE = "models/character-medium.glb";
-const IDLE_FILE = "models/idle.glb";
-const WALK_FILE = "models/walk.glb";
+export type CountryCode = "US" | "DE" | "JP" | "GB" | "FR";
 
-[MODEL_FILE, IDLE_FILE, WALK_FILE].forEach((file) => {
-  useLoader.preload(GLTFLoader, staticFile(file));
-});
+const flagTextures = new Map<CountryCode, CanvasTexture>();
 
-type AnimationName = "idle" | "walk";
+export const getCountryFlagTexture = (country: CountryCode): CanvasTexture => {
+  const cached = flagTextures.get(country);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 384;
+  canvas.height = 240;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Could not create a canvas context for a country flag");
+  }
+
+  const width = canvas.width;
+  const height = canvas.height;
+  context.fillStyle = "#f8fafc";
+  context.fillRect(0, 0, width, height);
+
+  if (country === "US") {
+    const stripeHeight = height / 13;
+    for (let stripe = 0; stripe < 13; stripe += 1) {
+      if (stripe % 2 === 0) {
+        context.fillStyle = "#c83e49";
+        context.fillRect(0, stripe * stripeHeight, width, stripeHeight);
+      }
+    }
+    context.fillStyle = "#244376";
+    context.fillRect(0, 0, width * 0.43, stripeHeight * 7);
+    context.fillStyle = "#fff";
+    for (let row = 0; row < 4; row += 1) {
+      for (let column = 0; column < 5; column += 1) {
+        context.beginPath();
+        context.arc(
+          18 + column * 25 + (row % 2) * 12,
+          14 + row * 22,
+          3.2,
+          0,
+          Math.PI * 2,
+        );
+        context.fill();
+      }
+    }
+  } else if (country === "DE") {
+    context.fillStyle = "#17191e";
+    context.fillRect(0, 0, width, height / 3);
+    context.fillStyle = "#c73d45";
+    context.fillRect(0, height / 3, width, height / 3);
+    context.fillStyle = "#e7b64f";
+    context.fillRect(0, (height * 2) / 3, width, height / 3);
+  } else if (country === "JP") {
+    context.beginPath();
+    context.arc(width / 2, height / 2, 58, 0, Math.PI * 2);
+    context.fillStyle = "#c93d4b";
+    context.fill();
+  } else if (country === "FR") {
+    context.fillStyle = "#244a85";
+    context.fillRect(0, 0, width / 3, height);
+    context.fillStyle = "#c83e49";
+    context.fillRect((width * 2) / 3, 0, width / 3, height);
+  } else {
+    context.fillStyle = "#173873";
+    context.fillRect(0, 0, width, height);
+    context.lineCap = "square";
+    context.strokeStyle = "#f8fafc";
+    context.lineWidth = 66;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(width, height);
+    context.moveTo(width, 0);
+    context.lineTo(0, height);
+    context.stroke();
+    context.strokeStyle = "#c73d49";
+    context.lineWidth = 26;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.lineTo(width, height);
+    context.moveTo(width, 0);
+    context.lineTo(0, height);
+    context.stroke();
+    context.fillStyle = "#f8fafc";
+    context.fillRect(width * 0.4, 0, width * 0.2, height);
+    context.fillRect(0, height * 0.36, width, height * 0.28);
+    context.fillStyle = "#c73d49";
+    context.fillRect(width * 0.455, 0, width * 0.09, height);
+    context.fillRect(0, height * 0.425, width, height * 0.15);
+  }
+
+  context.strokeStyle = "rgba(255,255,255,0.28)";
+  context.lineWidth = 4;
+  context.strokeRect(2, 2, width - 4, height - 4);
+
+  const texture = new CanvasTexture(canvas);
+  texture.name = `country-flag-${country}`;
+  texture.flipY = true;
+  texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
+  flagTextures.set(country, texture);
+  return texture;
+};
 
 interface AnimatedNarratorModelProps {
   character: NarratorCharacterData;
   metadata: DocumentarySceneMetadata;
+  country?: CountryCode;
+  showcase?: boolean;
   frame: number;
   sceneFrame: number;
   sceneIndex: number;
@@ -42,268 +131,144 @@ interface AnimatedNarratorModelProps {
   fps: number;
 }
 
-const OUTFIT_COLORS: Record<
-  NarratorCharacterData["outfit"],
-  { jacket: string; shirt: string; detail: string }
-> = {
-  finance_suit: { jacket: "#213858", shirt: "#f0eee7", detail: "#46d8fa" },
-  tech_turtleneck: { jacket: "#154958", shirt: "#174350", detail: "#65efff" },
-  history_coat: { jacket: "#38486a", shirt: "#dfd4bf", detail: "#ffc15b" },
-  editorial_casual: { jacket: "#285575", shirt: "#f0eee7", detail: "#62e6d1" },
+interface OutfitPalette {
+  jacket: string;
+  shirt: string;
+  tie: string;
+}
+
+const OUTFITS: Record<NarratorCharacterData["outfit"], OutfitPalette> = {
+  finance_suit: { jacket: "#1d3151", shirt: "#f7f5ec", tie: "#43c8ea" },
+  tech_turtleneck: { jacket: "#164653", shirt: "#164653", tie: "#68e5ed" },
+  history_coat: { jacket: "#3b4b68", shirt: "#e7dcc8", tie: "#e7ad55" },
+  editorial_casual: { jacket: "#285575", shirt: "#f7f5ec", tie: "#62d8c5" },
 };
 
-const findClip = (clips: AnimationClip[], name: string): AnimationClip => {
-  const clip = clips.find((candidate) => candidate.name === name);
-  if (!clip) {
-    throw new Error(`Narrator animation "${name}" was not found in the Kenney model pack`);
-  }
-  return clip;
+const polygon = (points: [number, number][]): Shape => {
+  const shape = new Shape();
+  points.forEach(([x, y], index) => {
+    if (index === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  });
+  shape.closePath();
+  return shape;
 };
 
-const smoothStep = (value: number): number => {
-  const t = Math.min(1, Math.max(0, value));
-  return t * t * (3 - 2 * t);
+const blazerShape = polygon([
+  [-0.31, 0],
+  [-0.47, 0.22],
+  [-0.39, 0.98],
+  [-0.28, 1.18],
+  [0.28, 1.18],
+  [0.39, 0.98],
+  [0.47, 0.22],
+  [0.31, 0],
+]);
+const shirtShape = polygon([
+  [-0.11, 1.14],
+  [0, 1.01],
+  [0.11, 1.14],
+  [0.1, 0.32],
+  [0, 0.2],
+  [-0.1, 0.32],
+]);
+const leftLapelShape = polygon([
+  [-0.28, 1.14],
+  [-0.04, 1.02],
+  [-0.14, 0.78],
+]);
+const rightLapelShape = polygon([
+  [0.28, 1.14],
+  [0.04, 1.02],
+  [0.14, 0.78],
+]);
+const tieShape = polygon([
+  [0, 1.03],
+  [0.07, 0.88],
+  [0, 0.24],
+  [-0.07, 0.88],
+]);
+
+const blazerGeometry = new ExtrudeGeometry(blazerShape, {
+  depth: 0.3,
+  bevelEnabled: true,
+  bevelSegments: 2,
+  steps: 1,
+  bevelSize: 0.025,
+  bevelThickness: 0.025,
+});
+blazerGeometry.translate(0, 0, -0.15);
+const shirtGeometry = new ShapeGeometry(shirtShape);
+const leftLapelGeometry = new ShapeGeometry(leftLapelShape);
+const rightLapelGeometry = new ShapeGeometry(rightLapelShape);
+const tieGeometry = new ShapeGeometry(tieShape);
+
+const easeOut = (value: number): number => {
+  const progress = Math.min(1, Math.max(0, value));
+  return 1 - (1 - progress) ** 3;
 };
 
-const boneOrThrow = (actor: Object3D, name: string): Object3D => {
-  const bone = actor.getObjectByName(name);
-  if (!bone) {
-    throw new Error(`Narrator model is missing the "${name}" rig joint`);
-  }
-  return bone;
-};
+const Arm: React.FC<{
+  side: -1 | 1;
+  shoulderRotation: number;
+  elbowRotation: number;
+  skinColor: string;
+  jacketColor: string;
+  cuffColor: string;
+}> = ({ side, shoulderRotation, elbowRotation, skinColor, jacketColor, cuffColor }) => (
+  <group
+    position={[side * 0.41, 2.0, 0]}
+    rotation={[0, 0, shoulderRotation]}
+  >
+    <mesh position={[side * 0.08, -0.28, 0]}>
+      <capsuleGeometry args={[0.14, 0.48, 4, 10]} />
+      <meshStandardMaterial color={jacketColor} roughness={0.68} />
+    </mesh>
+    <group
+      position={[side * 0.16, -0.53, 0]}
+      rotation={[0, 0, elbowRotation]}
+    >
+      <mesh position={[side * 0.02, -0.22, 0]}>
+        <capsuleGeometry args={[0.12, 0.4, 4, 10]} />
+        <meshStandardMaterial color={jacketColor} roughness={0.68} />
+      </mesh>
+      <mesh position={[side * 0.025, -0.49, 0.01]}>
+        <sphereGeometry args={[0.13, 12, 10]} />
+        <meshStandardMaterial color={skinColor} roughness={0.8} />
+      </mesh>
+      <mesh position={[side * 0.02, -0.12, 0.015]}>
+        <cylinderGeometry args={[0.125, 0.125, 0.07, 10]} />
+        <meshStandardMaterial color={cuffColor} roughness={0.72} />
+      </mesh>
+    </group>
+  </group>
+);
 
-const attachLocal = (
-  parent: Object3D,
-  geometry: BufferGeometry,
-  material: MeshStandardMaterial,
-  position: [number, number, number],
-): Mesh => {
-  const mesh = new Mesh(geometry, material);
-  mesh.position.set(...position);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
-};
-
-const addClothingSegment = (
-  actor: Object3D,
-  startName: string,
-  endName: string,
-  radius: number,
-  material: MeshStandardMaterial,
-): void => {
-  const start = boneOrThrow(actor, startName);
-  const end = boneOrThrow(actor, endName);
-  actor.updateMatrixWorld(true);
-  const startPosition = start.getWorldPosition(new Vector3());
-  const endPosition = end.getWorldPosition(new Vector3());
-  const axis = endPosition.clone().sub(startPosition);
-  const length = axis.length();
-  const segment = new Mesh(
-    new CylinderGeometry(radius * 0.82, radius, length * 1.08, 8),
-    material,
-  );
-  segment.position.copy(startPosition.add(endPosition).multiplyScalar(0.5));
-  segment.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), axis.normalize());
-  segment.castShadow = true;
-  segment.receiveShadow = true;
-  actor.add(segment);
-  actor.updateMatrixWorld(true);
-  start.attach(segment);
-};
-
-const createCharacterDetails = (
-  actor: Object3D,
-  outfit: NarratorCharacterData["outfit"],
-): void => {
-  const colors = OUTFIT_COLORS[outfit];
-  const skinMaterial = new MeshStandardMaterial({
-    color: "#d89d78",
-    roughness: 0.78,
-  });
-  const jacketMaterial = new MeshStandardMaterial({
-    color: colors.jacket,
-    roughness: 0.62,
-    metalness: 0.06,
-  });
-  const shirtMaterial = new MeshStandardMaterial({
-    color: colors.shirt,
-    roughness: 0.72,
-  });
-  const detailMaterial = new MeshStandardMaterial({
-    color: colors.detail,
-    emissive: colors.detail,
-    emissiveIntensity: 0.18,
-    roughness: 0.48,
-    metalness: 0.22,
-  });
-  const hairMaterial = new MeshStandardMaterial({
-    color: "#172438",
-    roughness: 0.78,
-  });
-  const eyeMaterial = new MeshStandardMaterial({
-    color: "#f8fbff",
-    roughness: 0.35,
-  });
-  const pupilMaterial = new MeshStandardMaterial({
-    color: "#15243d",
-    roughness: 0.28,
-  });
-  const mouthMaterial = new MeshStandardMaterial({
-    color: "#754c46",
-    roughness: 0.76,
-  });
-
-  actor.traverse((object) => {
-    if (!(object instanceof Mesh)) {
-      return;
-    }
-
-    object.castShadow = true;
-    object.receiveShadow = true;
-    const tintMaterial = (material: Material): Material => {
-      const tint = material.clone();
-      if (tint instanceof MeshStandardMaterial) {
-        tint.color.copy(skinMaterial.color);
-        tint.vertexColors = false;
-        tint.roughness = 0.78;
-        tint.metalness = 0;
-      }
-      return tint;
-    };
-    object.material = Array.isArray(object.material)
-      ? object.material.map(tintMaterial)
-      : tintMaterial(object.material);
-  });
-
-  const head = boneOrThrow(actor, "Head");
-  const faceZ = 0.53;
-  const hair = attachLocal(
-    head,
-    new SphereGeometry(0.245, 16, 10),
-    hairMaterial,
-    [0, 0.54, 0.38],
-  );
-  hair.scale.set(1.05, 0.66, 0.9);
-  attachLocal(
-    head,
-    new BoxGeometry(0.33, 0.095, 0.16),
-    hairMaterial,
-    [0, 0.46, 0.57],
-  );
-  for (const side of [-1, 1]) {
-    attachLocal(
-      head,
-      new SphereGeometry(0.046, 12, 8),
-      eyeMaterial,
-      [side * 0.105, 0.31, faceZ],
-    );
-    attachLocal(
-      head,
-      new SphereGeometry(0.022, 10, 8),
-      pupilMaterial,
-      [side * 0.105, 0.31, faceZ + 0.045],
-    );
-    attachLocal(
-      head,
-      new BoxGeometry(0.085, 0.019, 0.027),
-      hairMaterial,
-      [side * 0.105, 0.38, faceZ + 0.012],
-    );
-  }
-  attachLocal(
-    head,
-    new ConeGeometry(0.035, 0.095, 8),
-    shirtMaterial,
-    [0, 0.245, faceZ + 0.055],
-  );
-  attachLocal(
-    head,
-    new BoxGeometry(0.095, 0.018, 0.025),
-    mouthMaterial,
-    [0, 0.165, faceZ + 0.025],
-  );
-
-  const upperChest = boneOrThrow(actor, "UpperChest");
-  attachLocal(
-    upperChest,
-    new CylinderGeometry(0.36, 0.44, 0.9, 10, 1),
-    jacketMaterial,
-    [0, -0.18, 0],
-  );
-  attachLocal(
-    upperChest,
-    new BoxGeometry(0.43, 0.72, 0.09),
-    jacketMaterial,
-    [0, -0.2, 0.29],
-  );
-  attachLocal(
-    upperChest,
-    new BoxGeometry(0.14, 0.47, 0.035),
-    shirtMaterial,
-    [0, -0.12, 0.35],
-  );
-  if (outfit === "tech_turtleneck") {
-    attachLocal(
-      upperChest,
-      new CylinderGeometry(0.17, 0.21, 0.2, 10),
-      detailMaterial,
-      [0, 0.23, 0],
-    );
-  } else {
-    attachLocal(
-      upperChest,
-      new ConeGeometry(0.075, 0.34, 4),
-      detailMaterial,
-      [0, -0.2, 0.38],
-    );
-    for (const side of [-1, 1]) {
-      attachLocal(
-        upperChest,
-        new BoxGeometry(0.12, 0.44, 0.04),
-        shirtMaterial,
-        [side * 0.11, -0.12, 0.37],
-      );
-    }
-  }
-
-  for (const side of ["Left", "Right"] as const) {
-    addClothingSegment(
-      actor,
-      `${side}Arm`,
-      `${side}ForeArm`,
-      0.115,
-      jacketMaterial,
-    );
-    addClothingSegment(
-      actor,
-      `${side}ForeArm`,
-      `${side}Hand`,
-      0.09,
-      jacketMaterial,
-    );
-    addClothingSegment(
-      actor,
-      `${side}UpLeg`,
-      `${side}Leg`,
-      0.15,
-      jacketMaterial,
-    );
-    addClothingSegment(
-      actor,
-      `${side}Leg`,
-      `${side}Foot`,
-      0.11,
-      jacketMaterial,
-    );
-  }
-};
+const Leg: React.FC<{
+  side: -1 | 1;
+  swing: number;
+  jacketColor: string;
+}> = ({ side, swing, jacketColor }) => (
+  <group
+    position={[side * 0.22, 0.96, 0]}
+    rotation={[swing, 0, 0]}
+  >
+    <mesh position={[0, -0.4, 0]}>
+      <capsuleGeometry args={[0.155, 0.48, 4, 10]} />
+      <meshStandardMaterial color={jacketColor} roughness={0.7} />
+    </mesh>
+    <mesh position={[0, -0.78, 0.12]}>
+      <boxGeometry args={[0.32, 0.17, 0.49]} />
+      <meshStandardMaterial color="#111b2b" roughness={0.5} metalness={0.08} />
+    </mesh>
+  </group>
+);
 
 export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
   character,
   metadata,
+  country,
+  showcase = false,
   frame,
   sceneFrame,
   sceneIndex,
@@ -311,106 +276,156 @@ export const AnimatedNarratorModel: React.FC<AnimatedNarratorModelProps> = ({
   energy,
   fps,
 }) => {
-  const model = useLoader(GLTFLoader, staticFile(MODEL_FILE));
-  const idleAnimation = useLoader(GLTFLoader, staticFile(IDLE_FILE));
-  const walkAnimation = useLoader(GLTFLoader, staticFile(WALK_FILE));
-  const actor = useMemo(() => {
-    const instance = clone(model.scene);
-    createCharacterDetails(instance, character.outfit);
-    return instance;
-  }, [character.outfit, model.scene]);
-  const clips = useMemo(
-    () => ({
-      idle: findClip(idleAnimation.animations, "Idle"),
-      walk: findClip(walkAnimation.animations, "Walk"),
-    }),
-    [idleAnimation.animations, walkAnimation.animations],
-  );
-  const animationState = useMemo(() => {
-    const mixer = new AnimationMixer(actor);
-    const actions: Record<AnimationName, AnimationAction> = {
-      idle: mixer.clipAction(clips.idle),
-      walk: mixer.clipAction(clips.walk),
-    };
-
-    Object.values(actions).forEach((action) => {
-      action.setLoop(LoopRepeat, Infinity);
-      action.play();
-      action.setEffectiveWeight(0);
-    });
-
-    return { mixer, actions };
-  }, [actor, clips]);
-
+  const outfit = OUTFITS[character.outfit];
   const isIntro = sceneIndex === 0;
   const isFinale = sceneIndex === sceneCount - 1;
-  const introWalk = isIntro ? 1 - smoothStep(sceneFrame / 26) : 0;
-  const gestureProgress = smoothStep((sceneFrame + 1) / 18);
-  const wave =
-    isIntro
-      ? gestureProgress * (1 - smoothStep((sceneFrame - fps * 2) / 14))
-      : 0;
-  const presentation =
+  const entrance = easeOut(sceneFrame / 28);
+  const walk = isIntro ? 1 - easeOut(sceneFrame / 28) : 0;
+  const wave = isIntro
+    ? easeOut(sceneFrame / 10) *
+      (1 - easeOut((sceneFrame - fps * 2) / 14))
+    : 0;
+  const presenting =
     metadata.sceneType === "stat" ||
     metadata.sceneType === "route" ||
-    metadata.sceneType === "timeline";
-  const pointGesture = presentation ? gestureProgress : 0;
-  const analyticalBoost =
-    (character.pose === "analytical" ? 0.2 : 0) + energy * 0.15;
-  const finaleGesture = isFinale ? gestureProgress : 0;
-  const entrance = smoothStep(sceneFrame / 26);
-  const finalePush = isFinale ? smoothStep(sceneFrame / 30) : 0;
-
-  useLayoutEffect(() => {
-    const { actions, mixer } = animationState;
-    actions.walk.setEffectiveWeight(introWalk);
-    actions.idle.setEffectiveWeight(1 - introWalk);
-    mixer.setTime(frame / fps);
-
-    const rightArm = boneOrThrow(actor, "RightArm");
-    const rightForeArm = boneOrThrow(actor, "RightForeArm");
-    const leftArm = boneOrThrow(actor, "LeftArm");
-    const leftForeArm = boneOrThrow(actor, "LeftForeArm");
-    rightArm.rotation.z += wave * (1.18 + Math.sin(sceneFrame / 3) * 0.16);
-    rightForeArm.rotation.z -= wave * (0.32 + Math.sin(sceneFrame / 3) * 0.2);
-    leftArm.rotation.z -= pointGesture * (0.85 + analyticalBoost);
-    leftForeArm.rotation.z += pointGesture * 0.42;
-    rightArm.rotation.z += finaleGesture * 0.9;
-    rightForeArm.rotation.z -= finaleGesture * 0.26;
-  }, [
-    actor,
-    animationState,
-    analyticalBoost,
-    finaleGesture,
-    frame,
-    fps,
-    introWalk,
-    pointGesture,
-    sceneFrame,
-    wave,
-  ]);
-
-  useEffect(
-    () => () => {
-      animationState.mixer.stopAllAction();
-    },
-    [animationState],
-  );
-
-  const entryX = isIntro ? 1.62 - entrance * 0.84 : 0.78;
-  const position: [number, number, number] = [
-    entryX,
-    -1.25,
-    0.1 - finalePush * 0.58,
-  ];
-  const rotationY = isIntro ? 0.82 - entrance * 1.0 : -0.18;
+    metadata.sceneType === "timeline" ||
+    showcase;
+  const gesture = presenting ? easeOut((sceneFrame + 1) / 18) : 0;
+  const finale = isFinale ? easeOut(sceneFrame / 30) : 0;
+  const bob = Math.sin(frame * 0.12) * 0.018 + energy * 0.025;
+  const sway = Math.sin(frame * 0.055) * 0.035;
+  const x = isIntro ? 1.55 - entrance * 0.78 : 0.78;
+  const depth = 0.1 - finale * 0.45;
+  const rightShoulder =
+    wave * (0.95 + Math.sin(sceneFrame / 3) * 0.12) +
+    finale * 0.55 +
+    sway;
+  const leftShoulder =
+    -gesture * (0.72 + (character.pose === "analytical" ? 0.2 : 0)) +
+    (character.pose === "explaining" ? Math.sin(frame * 0.09) * 0.08 : 0) +
+    sway;
+  const rightElbow = -wave * 0.55 - finale * 0.25;
+  const leftElbow = gesture * 0.25;
+  const leftLeg = Math.sin(sceneFrame * 0.34) * 0.38 * walk;
+  const rightLeg = -Math.sin(sceneFrame * 0.34) * 0.38 * walk;
+  const characterScale = 0.37 + finale * 0.025;
 
   return (
-    <primitive
-      object={actor}
-      position={position}
-      rotation={[0, rotationY, 0]}
-      scale={0.28 + finalePush * 0.035}
-    />
+    <group
+      position={[x, -1.38 + bob, depth]}
+      rotation={[0, isIntro ? 0.78 - entrance * 0.96 : -0.16, 0]}
+      scale={characterScale}
+    >
+      <Leg side={-1} swing={leftLeg} jacketColor={outfit.jacket} />
+      <Leg side={1} swing={rightLeg} jacketColor={outfit.jacket} />
+
+      <mesh position={[0, 2.07, 0]}>
+        <cylinderGeometry args={[0.14, 0.16, 0.3, 12]} />
+        <meshStandardMaterial color="#d79672" roughness={0.82} />
+      </mesh>
+
+      <group position={[0, 0.94, 0]}>
+        <mesh geometry={blazerGeometry} castShadow receiveShadow>
+          <meshStandardMaterial
+            color={outfit.jacket}
+            roughness={0.68}
+            metalness={0.04}
+          />
+        </mesh>
+        <mesh geometry={shirtGeometry} position={[0, 0, 0.163]}>
+          <meshStandardMaterial color={outfit.shirt} roughness={0.72} />
+        </mesh>
+        <mesh geometry={leftLapelGeometry} position={[0, 0, 0.17]}>
+          <meshStandardMaterial color={outfit.jacket} roughness={0.64} />
+        </mesh>
+        <mesh geometry={rightLapelGeometry} position={[0, 0, 0.17]}>
+          <meshStandardMaterial color={outfit.jacket} roughness={0.64} />
+        </mesh>
+        {character.outfit !== "tech_turtleneck" && (
+          <mesh geometry={tieGeometry} position={[0, 0, 0.18]}>
+            <meshStandardMaterial
+              color={outfit.tie}
+              emissive={outfit.tie}
+              emissiveIntensity={0.08 + energy * 0.18}
+              roughness={0.48}
+            />
+          </mesh>
+        )}
+        {country && (
+          <mesh position={[-0.27, 0.94, 0.185]}>
+            <planeGeometry args={[0.14, 0.09]} />
+            <meshBasicMaterial
+              map={getCountryFlagTexture(country)}
+              side={DoubleSide}
+              toneMapped={false}
+            />
+          </mesh>
+        )}
+      </group>
+
+      <Arm
+        side={-1}
+        shoulderRotation={leftShoulder}
+        elbowRotation={leftElbow}
+        skinColor="#d79672"
+        jacketColor={outfit.jacket}
+        cuffColor={outfit.shirt}
+      />
+      <Arm
+        side={1}
+        shoulderRotation={rightShoulder}
+        elbowRotation={rightElbow}
+        skinColor="#d79672"
+        jacketColor={outfit.jacket}
+        cuffColor={outfit.shirt}
+      />
+
+      <group position={[0, 2.45, 0]} rotation={[0, Math.sin(frame * 0.035) * 0.08, 0]}>
+        <mesh scale={[0.42, 0.49, 0.36]}>
+          <sphereGeometry args={[1, 20, 16]} />
+          <meshStandardMaterial color="#d99a76" roughness={0.82} />
+        </mesh>
+        <mesh position={[-0.405, -0.01, 0]}>
+          <sphereGeometry args={[0.105, 12, 10]} />
+          <meshStandardMaterial color="#c98264" roughness={0.82} />
+        </mesh>
+        <mesh position={[0.405, -0.01, 0]}>
+          <sphereGeometry args={[0.105, 12, 10]} />
+          <meshStandardMaterial color="#c98264" roughness={0.82} />
+        </mesh>
+        <mesh scale={[0.84, 1, 0.7]}>
+          <sphereGeometry args={[0.52, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.32]} />
+          <meshStandardMaterial color="#172438" roughness={0.78} />
+        </mesh>
+
+        {[-1, 1].map((side) => (
+          <React.Fragment key={side}>
+            <mesh position={[side * 0.145, 0.12, 0.322]}>
+              <sphereGeometry args={[0.068, 14, 10]} />
+              <meshStandardMaterial color="#fffdf7" roughness={0.34} />
+            </mesh>
+            <mesh position={[side * 0.145, 0.12, 0.379]}>
+              <sphereGeometry args={[0.034, 12, 8]} />
+              <meshStandardMaterial color="#172438" roughness={0.32} />
+            </mesh>
+            <mesh
+              position={[side * 0.145, 0.215, 0.326]}
+              rotation={[0, 0, side * -0.08]}
+            >
+              <boxGeometry args={[0.14, 0.035, 0.045]} />
+              <meshStandardMaterial color="#172438" roughness={0.78} />
+            </mesh>
+          </React.Fragment>
+        ))}
+        <mesh position={[0, -0.005, 0.36]}>
+          <sphereGeometry args={[0.057, 10, 8]} />
+          <meshStandardMaterial color="#c98264" roughness={0.76} />
+        </mesh>
+        <mesh position={[0, -0.12, 0.342]} rotation={[0, 0, Math.PI / 2]}>
+          <capsuleGeometry args={[0.014, 0.1, 3, 8]} />
+          <meshStandardMaterial color="#713f3b" roughness={0.8} />
+        </mesh>
+      </group>
+    </group>
   );
 };

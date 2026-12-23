@@ -1,13 +1,21 @@
-import React, { useLayoutEffect, useMemo } from "react";
+import React, { useEffect, useLayoutEffect, useMemo } from "react";
 import { ThreeCanvas } from "@remotion/three";
 import { useThree } from "@react-three/fiber";
 import {
+  CanvasTexture,
   Color,
+  DoubleSide,
   GridHelper,
+  PlaneGeometry,
+  SRGBColorSpace,
 } from "three";
 import type { DocumentarySceneMetadata, NarratorCharacter } from "../types";
 import { HEIGHT, WIDTH } from "../constants";
-import { AnimatedNarratorModel } from "./NarratorCharacter";
+import {
+  AnimatedNarratorModel,
+  getCountryFlagTexture,
+  type CountryCode,
+} from "./NarratorCharacter";
 import type { SceneTheme } from "./sceneTheme";
 
 interface ExplainerStageProps {
@@ -21,6 +29,14 @@ interface ExplainerStageProps {
   energy: number;
   fps: number;
   theme: SceneTheme;
+  cueText: string;
+}
+
+type CurrencyCode = "USD" | "DM" | "JPY" | "EUR" | "GBP";
+
+interface SceneCues {
+  countries: CountryCode[];
+  currencies: CurrencyCode[];
 }
 
 const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
@@ -28,6 +44,46 @@ const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
 const easeOut = (value: number): number => {
   const t = clamp01(value);
   return 1 - (1 - t) ** 3;
+};
+
+const COUNTRY_PATTERNS: [CountryCode, RegExp][] = [
+  ["US", /\b(?:united states|u\.?s\.?a?\.?|american|usa)\b|\$/i],
+  ["DE", /\b(?:germany|german|deutsche mark|dm)\b/i],
+  ["JP", /\b(?:japan|japanese|yen|jpy)\b|¥/i],
+  ["GB", /\b(?:united kingdom|britain|british|england|sterling|gbp|pounds?)\b|£/i],
+  ["FR", /\b(?:france|french)\b/i],
+];
+const G5_COUNTRIES: CountryCode[] = ["US", "DE", "JP", "GB", "FR"];
+
+const CURRENCY_PATTERNS: [CurrencyCode, RegExp][] = [
+  ["USD", /\b(?:usd|u\.?s\.?\s*dollars?|dollars?)\b|\$/i],
+  ["DM", /\b(?:deutsche mark|german mark|dm|mark)\b/i],
+  ["JPY", /\b(?:japanese yen|yen|jpy)\b|¥/i],
+  ["EUR", /\b(?:euro|euros|eur)\b|€/i],
+  ["GBP", /\b(?:british pound|pound sterling|sterling|gbp|pounds?)\b|£/i],
+];
+
+const parseSceneCues = (text: string): SceneCues => {
+  const countries = new Set<CountryCode>();
+  const currencies = CURRENCY_PATTERNS
+    .filter(([, pattern]) => pattern.test(text))
+    .map(([currency]) => currency);
+
+  COUNTRY_PATTERNS.forEach(([country, pattern]) => {
+    if (pattern.test(text)) countries.add(country);
+  });
+  if (/\b(?:g5|five (?:powerful )?(?:nations|countries|global powers))\b/i.test(text)) {
+    G5_COUNTRIES.forEach((country) => countries.add(country));
+  }
+  if (currencies.includes("USD")) countries.add("US");
+  if (currencies.includes("DM")) countries.add("DE");
+  if (currencies.includes("JPY")) countries.add("JP");
+  if (currencies.includes("GBP")) countries.add("GB");
+
+  return {
+    countries: G5_COUNTRIES.filter((country) => countries.has(country)),
+    currencies,
+  };
 };
 
 const CameraRig: React.FC<{
@@ -261,6 +317,192 @@ const CoinStack: React.FC<{ frame: number; theme: SceneTheme }> = ({
   </group>
 );
 
+const CURRENCY_INFO: Record<
+  CurrencyCode,
+  { label: string; symbol: string; color: string; edge: string }
+> = {
+  USD: { label: "USD", symbol: "$", color: "#2b805f", edge: "#a9e3be" },
+  DM: { label: "GERMAN MARK", symbol: "DM", color: "#456b9a", edge: "#c5d8f2" },
+  JPY: { label: "JPY", symbol: "¥", color: "#a8384a", edge: "#ffd4d8" },
+  EUR: { label: "EUR", symbol: "€", color: "#326b9a", edge: "#d8e9ff" },
+  GBP: { label: "GBP", symbol: "£", color: "#5b4c91", edge: "#ded7ff" },
+};
+
+const currencyTextures = new Map<CurrencyCode, CanvasTexture>();
+
+const getCurrencyTexture = (code: CurrencyCode): CanvasTexture => {
+  const cached = currencyTextures.get(code);
+  if (cached) return cached;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("Could not create a canvas context for a currency token");
+  }
+
+  const info = CURRENCY_INFO[code];
+  const gradient = context.createRadialGradient(180, 155, 20, 256, 256, 245);
+  gradient.addColorStop(0, "#f5e2a2");
+  gradient.addColorStop(0.52, info.color);
+  gradient.addColorStop(1, "#17263b");
+  context.beginPath();
+  context.arc(256, 256, 244, 0, Math.PI * 2);
+  context.fillStyle = gradient;
+  context.fill();
+  context.strokeStyle = info.edge;
+  context.lineWidth = 15;
+  context.stroke();
+  context.beginPath();
+  context.arc(256, 256, 213, 0, Math.PI * 2);
+  context.strokeStyle = "rgba(255,255,255,0.42)";
+  context.lineWidth = 4;
+  context.stroke();
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "#fff8e7";
+  context.shadowColor = "rgba(0,0,0,0.55)";
+  context.shadowBlur = 12;
+  context.font = info.label.length > 6
+    ? "700 45px Arial, sans-serif"
+    : "700 74px Arial, sans-serif";
+  context.fillText(info.label, 256, 205, 360);
+  context.font = "700 118px Arial, sans-serif";
+  context.fillText(info.symbol, 256, 330, 340);
+
+  const texture = new CanvasTexture(canvas);
+  texture.name = `currency-token-${code}`;
+  texture.flipY = true;
+  texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
+  currencyTextures.set(code, texture);
+  return texture;
+};
+
+const CurrencyTokens: React.FC<{
+  currencies: CurrencyCode[];
+  frame: number;
+  theme: SceneTheme;
+}> = ({ currencies, frame, theme }) => {
+  const entrance = easeOut(frame / 18);
+  const spacing = currencies.length > 1
+    ? Math.min(0.74, 1.8 / (currencies.length - 1))
+    : 0;
+  const firstX = -0.55 - (spacing * (currencies.length - 1)) / 2;
+
+  return (
+    <>
+      {currencies.map((currency, index) => {
+        const info = CURRENCY_INFO[currency];
+        const texture = getCurrencyTexture(currency);
+        const float = Math.sin(frame * 0.1 + index * 1.7) * 0.09;
+        const yaw = Math.sin(frame * 0.035 + index * 0.8) * 0.16;
+
+        return (
+          <group
+            key={currency}
+            position={[
+              firstX + spacing * index,
+              0.92 + float,
+              0.35 + index * 0.04,
+            ]}
+            rotation={[0.08, yaw, -0.05]}
+            scale={entrance * (0.92 + Math.sin(frame * 0.08 + index) * 0.035)}
+          >
+            <mesh rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.25, 0.25, 0.075, 32]} />
+              <meshStandardMaterial
+                color={info.color}
+                emissive={theme.accent}
+                emissiveIntensity={0.14}
+                metalness={0.78}
+                roughness={0.24}
+              />
+            </mesh>
+            <mesh position={[0, 0, 0.041]}>
+              <planeGeometry args={[0.46, 0.46]} />
+              <meshBasicMaterial
+                map={texture}
+                transparent
+                side={DoubleSide}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
+        );
+      })}
+    </>
+  );
+};
+
+const CountryFlag: React.FC<{
+  country: CountryCode;
+  index: number;
+  count: number;
+  frame: number;
+}> = ({ country, index, count, frame }) => {
+  const geometry = useMemo(() => new PlaneGeometry(0.58, 0.36, 16, 10), []);
+  const positionAttribute = geometry.getAttribute("position");
+  for (let vertex = 0; vertex < positionAttribute.count; vertex += 1) {
+    const u = (positionAttribute.getX(vertex) + 0.29) / 0.58;
+    positionAttribute.setZ(
+      vertex,
+      Math.sin(frame * 0.15 + u * 6.2) * u * 0.065,
+    );
+  }
+  positionAttribute.needsUpdate = true;
+  geometry.computeVertexNormals();
+
+  useEffect(() => () => geometry.dispose(), [geometry]);
+
+  const spacing = count > 1 ? Math.min(0.58, 1.8 / (count - 1)) : 0;
+  const x = -1.15 + spacing * index;
+  const arc = count > 1 ? Math.sin((index / (count - 1)) * Math.PI) : 0.18;
+  const y = 0.78 + arc * 0.28 + Math.sin(frame * 0.08 + index) * 0.045;
+  const entrance = easeOut(frame / 14);
+
+  return (
+    <group
+      position={[x, y, 0.16]}
+      rotation={[0, Math.sin(frame * 0.035 + index) * 0.09, 0]}
+      scale={entrance}
+    >
+      <mesh position={[-0.31, -0.03, -0.015]}>
+        <cylinderGeometry args={[0.012, 0.016, 0.58, 8]} />
+        <meshStandardMaterial color="#d7c18d" metalness={0.48} roughness={0.38} />
+      </mesh>
+      <mesh
+        geometry={geometry}
+        position={[0, 0.12, 0]}
+      >
+        <meshBasicMaterial
+          map={getCountryFlagTexture(country)}
+          side={DoubleSide}
+          toneMapped={false}
+        />
+      </mesh>
+    </group>
+  );
+};
+
+const CountryFlags: React.FC<{
+  countries: CountryCode[];
+  frame: number;
+}> = ({ countries, frame }) => (
+  <>
+    {countries.map((country, index) => (
+      <CountryFlag
+        key={country}
+        country={country}
+        index={index}
+        count={countries.length}
+        frame={frame}
+      />
+    ))}
+  </>
+);
+
 const AtomModel: React.FC<{ frame: number; theme: SceneTheme }> = ({
   frame,
   theme,
@@ -415,36 +657,65 @@ const SceneObjects: React.FC<{
   sceneIndex: number;
   metadata: DocumentarySceneMetadata;
   theme: SceneTheme;
-}> = ({ frame, sceneIndex, metadata, theme }) => {
-  if (metadata.sceneType === "stat") {
-    return <AnimatedBars frame={frame} sceneIndex={sceneIndex} theme={theme} metadata={metadata} />;
-  }
-  if (metadata.sceneType === "timeline") {
-    return <TimelineNodes frame={frame} theme={theme} />;
-  }
-  if (metadata.sceneType === "route" || theme.kind === "geopolitics") {
-    return <RotatingGlobe frame={frame} theme={theme} />;
-  }
-  if (theme.kind === "science") {
-    return <AtomModel frame={frame} theme={theme} />;
-  }
-  if (theme.kind === "finance") {
-    return (
-      <>
-        <CoinStack frame={frame} theme={theme} />
-        <AnimatedBars frame={frame} sceneIndex={sceneIndex} theme={theme} metadata={metadata} />
-      </>
-    );
-  }
-  if (theme.kind === "business") {
-    return (
+  cues: SceneCues;
+}> = ({ frame, sceneIndex, metadata, theme, cues }) => {
+  const includesCurrency = cues.currencies.length > 0;
+  const content =
+    metadata.sceneType === "timeline" ? (
+      <TimelineNodes frame={frame} theme={theme} />
+    ) : metadata.sceneType === "stat" ? (
+      <AnimatedBars
+        frame={frame}
+        sceneIndex={sceneIndex}
+        theme={theme}
+        metadata={metadata}
+      />
+    ) : theme.kind === "science" ? (
+      <AtomModel frame={frame} theme={theme} />
+    ) : theme.kind === "business" ? (
       <>
         <FloatingBlocks frame={frame} theme={theme} />
-        <AnimatedBars frame={frame} sceneIndex={sceneIndex} theme={theme} metadata={metadata} />
+        <AnimatedBars
+          frame={frame}
+          sceneIndex={sceneIndex}
+          theme={theme}
+          metadata={metadata}
+        />
       </>
+    ) : theme.kind === "finance" && !includesCurrency ? (
+      <>
+        <CoinStack frame={frame} theme={theme} />
+        <AnimatedBars
+          frame={frame}
+          sceneIndex={sceneIndex}
+          theme={theme}
+          metadata={metadata}
+        />
+      </>
+    ) : theme.kind === "finance" ? null : (
+      <FloatingBlocks frame={frame} theme={theme} />
     );
-  }
-  return <FloatingBlocks frame={frame} theme={theme} />;
+  const showGlobe =
+    metadata.sceneType === "route" ||
+    theme.kind === "geopolitics" ||
+    cues.countries.length > 0;
+
+  return (
+    <>
+      {content}
+      {showGlobe && <RotatingGlobe frame={frame} theme={theme} />}
+      {includesCurrency && (
+        <CurrencyTokens
+          currencies={cues.currencies}
+          frame={frame}
+          theme={theme}
+        />
+      )}
+      {cues.countries.length > 0 && (
+        <CountryFlags countries={cues.countries} frame={frame} />
+      )}
+    </>
+  );
 };
 
 const StageLighting: React.FC<{ theme: SceneTheme; energy: number }> = ({
@@ -492,7 +763,9 @@ export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
     energy,
     fps,
     theme,
+    cueText,
   } = props;
+  const cues = useMemo(() => parseSceneCues(cueText), [cueText]);
 
   return (
     <ThreeCanvas
@@ -519,10 +792,13 @@ export const ExplainerStage: React.FC<ExplainerStageProps> = (props) => {
           sceneIndex={sceneIndex}
           metadata={metadata}
           theme={theme}
+          cues={cues}
         />
         <AnimatedNarratorModel
           character={character}
           metadata={metadata}
+          country={cues.countries[0]}
+          showcase={cues.countries.length > 0 || cues.currencies.length > 0}
           frame={frame}
           sceneFrame={sceneFrame}
           sceneIndex={sceneIndex}
